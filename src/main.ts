@@ -37,7 +37,7 @@ const actors = new THREE.Group(); scene.add(actors);
 const still = new THREE.PerspectiveCamera(); still.updateMatrixWorld();
 // A join in the address joins by itself. Everyone else starts alone, on the island behind the menu
 const [sim, duckShape] = await Promise.all([
-    Simulation.load(game, { scene: new THREE.Group(), canvas, camera: still, start: true, timeTravel: { keepSeconds: testing ? 10 : 2 }, desyncCheck: params.has("desync"), ...(import.meta.env.VITE_PURRNET_KEY ? { projectKey: import.meta.env.VITE_PURRNET_KEY } : {}) }),
+    Simulation.load(game, { scene: new THREE.Group(), canvas, camera: still, start: true, timeTravel: { keepSeconds: testing ? 10 : 2 }, desyncCheck: params.has("desync"), projectKey: import.meta.env.VITE_PURRNET_KEY || "" }),
     loadDuck("/duck-model.glb"),
 ]);
 loaded(0.75); await breathe();
