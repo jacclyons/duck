@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DUCK!</title>
+    <meta name="description" content="Telekinetic ducks throw a city at each other." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/src/page/ui.css" />
+  </head>
+  <body>
+    <canvas id="game" tabindex="0"></canvas>
+    <div id="tags"></div>
+    <div id="hud" hidden>
+      <div id="room" hidden><b id="room-code"></b><span id="room-count" title="Players"></span></div>
+      <ol id="feed" aria-live="polite"></ol>
+      <div id="crosshair"><i></i></div>
+      <svg id="mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M4 4l9 9M36 4l-9 9M4 36l9-9M36 36l-9-9" /></svg>
+      <div id="charge" hidden><i></i></div>
+      <p id="hint" hidden><kbd></kbd><span></span></p>
+      <p id="again" hidden>Click to play</p>
+      <div id="stats" hidden></div>
+    </div>
+    <div id="words"></div>
+    <div id="flash"></div>
+    <div id="menu" hidden></div>
+    <div id="loading"><div class="wordmark"><i></i></div><div class="bar"><i></i></div></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,81 @@
+import * as THREE from "three";
+import type { Duck } from "../match/duck.js";
+import { FIRST_Y, FIRST_Z, PIVOT_Y, THIRD_Y, THIRD_Z } from "../match/tuning.js";
+
+const FREEZE_EASE = 100;
+/** Boxes the camera can't go through. */
+export interface Solid { x: number; y: number; z: number; w: number; h: number; d: number }
+
+/** How far along a ray the first box is, or the limit. */
+export function rayTo(solids: readonly Solid[], o: THREE.Vector3, d: THREE.Vector3, limit: number, pad = 0): number {
+    let best = limit;
+    for (const s of solids) {
+        let near = 0, far = best;
+        for (let a = 0; a < 3 && near <= far; a++) {
+            const c = a === 0 ? s.x : a === 1 ? s.y : s.z, half = (a === 0 ? s.w : a === 1 ? s.h : s.d) / 2 + pad, p = a === 0 ? o.x : a === 1 ? o.y : o.z, v = a === 0 ? d.x : a === 1 ? d.y : d.z;
+            if (Math.abs(v) < 1e-7) { if (p < c - half || p > c + half) near = Infinity; continue; }
+            let t0 = (c - half - p) / v, t1 = (c + half - p) / v; if (t0 > t1) [t0, t1] = [t1, t0];
+            near = Math.max(near, t0); far = Math.min(far, t1);
+        }
+        if (near <= far && near < best) best = near;
+    }
+    return best;
+}
+
+/** The camera, and everything that kicks it. None of this moves the aim. */
+export class Feel {
+    trauma = 0; private kick = 0; private run = 0;
+    baseFov = 75; shakeAmount = 1; reduceFlash = false;
+    private freezeUntil = 0; private readonly frozenCam = new THREE.Vector3(); private heldBack = THIRD_Z;
+    private readonly ducks = new Map<number, THREE.Matrix4 | null>(); private prop: { near: THREE.Vector3; at: THREE.Vector3 | null } | null = null;
+    private camHeld = false;
+    private readonly off = new THREE.Vector3(); private readonly way = new THREE.Vector3(); private readonly p = new THREE.Vector3(); private readonly q = new THREE.Vector3();
+
+    hit(amount: number) { this.trauma = Math.min(1, this.trauma + amount); }
+    fov(amount: number) { this.kick = Math.min(12, this.kick + amount); }
+    freeze(ms: number, victim: number, at: THREE.Vector3) { this.freezeUntil = performance.now() + ms; this.ducks.clear(); this.ducks.set(victim, null); this.prop = { near: at.clone(), at: null }; this.camHeld = false; }
+    /** 1 while the picture is held, then down to 0 as it catches up with the match. */
+    private held(): number { const past = performance.now() - this.freezeUntil; return past < 0 ? 1 : past < FREEZE_EASE ? 1 - past / FREEZE_EASE : 0; }
+
+    holdDuck = (id: number, m: THREE.Matrix4): void => {
+        if (!this.ducks.has(id)) return;
+        const h = this.held(); if (h === 0) { this.ducks.clear(); return; }
+        let was = this.ducks.get(id); if (!was) this.ducks.set(id, (was = m.clone()));
+        if (h === 1) { m.copy(was); return; }
+        this.p.setFromMatrixPosition(was); this.q.setFromMatrixPosition(m); m.setPosition(this.q.lerp(this.p, h));
+    };
+    holdProp = (at: THREE.Vector3): void => {
+        const k = this.prop; if (!k) return;
+        const h = this.held(); if (h === 0) { this.prop = null; return; }
+        if (!k.at) { if (at.distanceToSquared(k.near) > 9) return; k.at = at.clone(); k.near.copy(at); }
+        else if (h === 1 && at.distanceToSquared(k.near) > 36) return;
+        else if (h < 1 && at.distanceToSquared(k.at) > 400) return;
+        k.near.copy(at); at.lerp(k.at, h);
+    };
+
+    place(camera: THREE.PerspectiveCamera, me: Duck, third: boolean, yaw: number, pitch: number, solids: readonly Solid[], dt: number, t: number) {
+        camera.rotation.set(pitch, yaw, 0, "YXZ"); camera.quaternion.setFromEuler(camera.rotation);
+        const at = this.p.set(me.position.x, me.position.y + PIVOT_Y, me.position.z);
+        at.add(this.off.set(0, third ? THIRD_Y : FIRST_Y, 0).applyQuaternion(camera.quaternion));
+        // It comes closer at once, and moves away again slowly. It stays on the line of the aim
+        let back = third ? THIRD_Z : FIRST_Z;
+        if (third) {
+            this.way.set(0, 0, 1).applyQuaternion(camera.quaternion);
+            let room = Math.max(0.5, rayTo(solids, at, this.way, THIRD_Z + 0.35, 0.12) - 0.35);
+            if (this.way.y < 0 && at.y > 0.3) room = Math.min(room, Math.max(0.5, (at.y - 0.3) / -this.way.y));
+            this.heldBack = room < this.heldBack ? room : Math.min(room, this.heldBack + dt * 9); back = this.heldBack;
+        } else this.heldBack = 0.6;
+        at.add(this.off.set(0, 0, back).applyQuaternion(camera.quaternion));
+
+        const h = this.held();
+        if (h > 0) { if (!this.camHeld) { this.camHeld = true; this.frozenCam.copy(camera.position); } at.lerp(this.frozenCam, h); } else this.camHeld = false;
+        camera.position.copy(at);
+
+        this.trauma = Math.max(0, this.trauma - 1.6 * dt); this.kick = Math.max(0, this.kick - 6 * dt);
+        this.run += ((me.sprinting && me.grounded ? 6 : me.sprinting ? 4 : 0) - this.run) * (1 - Math.exp(-dt * 8));
+        const s = this.trauma * this.trauma * this.shakeAmount, n = (k: number) => Math.sin(t * 31 * k + k * 40) * 0.6 + Math.sin(t * 53 * k + k * 11) * 0.4;
+        if (s > 0) { camera.position.add(this.off.set(n(1) * 0.25 * s, n(1.3) * 0.25 * s, 0).applyQuaternion(camera.quaternion)); camera.rotateZ(n(0.9) * 0.05 * s); }
+        const fov = this.baseFov + Math.min(12, this.run + this.kick);
+        if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    }
+}

@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "purrnet": { "type": "http", "url": "https://purrnet.dev/api/mcp" }
+  }
+}

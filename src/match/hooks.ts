@@ -1,0 +1,23 @@
+// What the match asks this machine to show. The match only calls these inside View(...), so they never affect it.
+// page/effects.ts replaces them.
+import type { Vec3 } from "@purrnet/cheetah";
+
+export const hooks = {
+    grab(_at: Vec3, _mine: boolean): void {},
+    drop(_at: Vec3, _mine: boolean): void {},
+    throwAway(_at: Vec3, _mine: boolean, _npc: boolean, _player: boolean, _charge: number): void {},
+    thrown(_at: Vec3, _mine: boolean): void {},
+    jump(_at: Vec3, _mine: boolean): void {},
+    launch(_at: Vec3, _mine: boolean, _charge: number): void {},
+    land(_at: Vec3, _speed: number, _mine: boolean): void {},
+    impact(_at: Vec3, _speed: number, _mass: number): void {},
+    crack(_at: Vec3, _speed: number, _style: number): void {},
+    smash(_building: number, _at: Vec3, _way: Vec3, _speed: number, _radius: number, _style: number): void {},
+    groan(_at: Vec3, _style: number): void {},
+    crumble(_at: Vec3, _size: Vec3, _speed: number, _style: number): void {},
+    splash(_at: Vec3, _mine: boolean): void {},
+    struck(_at: Vec3, _speed: number, _mine: boolean, _npc: boolean): void {},
+    /** Confirmed only. */
+    bonk(_by: number, _victim: number, _byName: string, _victimName: string, _ko: boolean, _at: Vec3, _speed: number): void {},
+    worldReset(_name: string): void {},
+};

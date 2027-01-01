@@ -1,0 +1,98 @@
+import * as THREE from "three";
+import { Kind } from "../match/kinds.js";
+import type { Prop } from "../match/prop.js";
+import { Kit, Tile } from "./art/kit.js";
+import { model, TINTS } from "./art/models.js";
+import { Crowd, vinyl } from "./art/vinyl.js";
+
+/** Kinds small enough to leave out when they are far away, with the distance they go at. */
+const FAR: Record<number, number> = { [Kind.Cone]: 110, [Kind.Chair]: 130, [Kind.Books]: 70, [Kind.Lamp]: 110, [Kind.Hydrant]: 130, [Kind.Rubble]: 210, [Kind.Mailbox]: 160, [Kind.Trash]: 160, [Kind.Surfboard]: 170, [Kind.Television]: 110, [Kind.CafeTable]: 160, [Kind.Lounger]: 170, [Kind.Barrel]: 190, [Kind.Melon]: 100, [Kind.Gnome]: 120, [Kind.Cooler]: 120, [Kind.RubberRing]: 150, [Kind.Toilet]: 120, [Kind.ShopCart]: 130, [Kind.Bike]: 140, [Kind.Sandcastle]: 150 };
+const WHITE = new THREE.Color("#ffffff");
+
+const SHOPS = ["BREAD", "GELATO", "NOODLES", "TOYS", "BOOKS", "POND MART", "FEATHERS", "FLOWERS", "PIZZA", "BIKES", "SURF SHOP", "TACOS", "HATS", "RECORDS", "CANDY", "THE NEST"];
+const INK = ["#ff3f8e", "#1a8ce8", "#ff7a0f", "#5fae00", "#8a4dff"];
+/** One plane for each sign, with the shop's name on it. */
+function lettering(max: number): { mesh: THREE.InstancedMesh; shop: THREE.InstancedBufferAttribute } {
+    const c = document.createElement("canvas"); c.width = 1024; c.height = 1024; const x = c.getContext("2d")!;
+    SHOPS.forEach((t, i) => {
+        const cx = (i % 2) * 512 + 256, cy = (i >> 1) * 128 + 64;
+        x.font = "800 86px 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+        x.save(); x.translate(cx, cy + 5); const w = x.measureText(t).width; if (w > 470) x.scale(470 / w, 1);
+        x.fillStyle = INK[i % INK.length]!; x.fillText(t, 0, 0); x.restore();
+    });
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const g = new THREE.PlaneGeometry(2.45, 0.62), shop = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); g.setAttribute("aShop", shop);
+    const m = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.onBeforeCompile = (s) => { s.vertexShader = "attribute float aShop;\n" + s.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\n vMapUv = vec2(uv.x*0.5 + mod(aShop,2.0)*0.5, 1.0 - (floor(aShop*0.5) + 1.0 - uv.y)/8.0);"); };
+    const mesh = new THREE.InstancedMesh(g, m, max); mesh.frustumCulled = false; mesh.count = 0;
+    return { mesh, shop };
+}
+
+/** Draws every loose object, one instanced mesh for each kind. */
+export class PropView {
+    private readonly crowds: Crowd[] = [];
+    private readonly tints: THREE.Color[][] = [];
+    private readonly blades: Crowd;
+    private readonly letters = lettering(90); private lettersN = 0;
+    private readonly hood: Crowd; private readonly door: Crowd;
+    private readonly frustum = new THREE.Frustum(); private readonly pm = new THREE.Matrix4(); private readonly ball = new THREE.Sphere();
+    private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3(); private readonly m2 = new THREE.Matrix4(); private readonly q2 = new THREE.Quaternion();
+    constructor(scene: THREE.Object3D, duck: THREE.BufferGeometry, map: THREE.Texture, bump: THREE.Texture, wind: { value: number }) {
+        const mat = vinyl(map, bump, false), leafy = vinyl(map, bump, false);
+        leafy.material.clearcoat = 0.12; leafy.material.roughness = 0.8;
+        const sway = leafy.material.onBeforeCompile;
+        leafy.material.onBeforeCompile = (s, r) => { sway.call(leafy.material, s, r); s.uniforms.uWind = wind; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWind;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat top = max(0.0, position.y + 1.0); vec3 root = instanceMatrix[3].xyz; transformed.x += top*top*0.0045*sin(uWind*1.5 + root.x*0.1 + root.z*0.07); transformed.z += top*top*0.003*cos(uWind*1.2 + root.z*0.11);"); };
+        leafy.material.customProgramCacheKey = () => "leafy"; mat.material.customProgramCacheKey = () => "vinyl";
+        const many: Record<number, number> = { [Kind.Rubble]: 420, [Kind.Tree]: 180, [Kind.Streetlight]: 120, [Kind.Cone]: 200, [Kind.Chair]: 220, [Kind.Awning]: 220, [Kind.Crate]: 240, [Kind.GiantDuck]: 4, [Kind.Bus]: 20 };
+        for (let k = 0; k < Kind.Count; k++) {
+            let g: THREE.BufferGeometry;
+            if (k === Kind.GiantDuck) { g = duck.clone().scale(2.75, 2.75, 2.75); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 2).fill(0.06), 2)); }
+            else g = model(k).geometry();
+            const c = new Crowd(g, k === Kind.Tree || k === Kind.Palm || k === Kind.Hedge || k === Kind.PottedPalm ? leafy : mat, many[k] ?? 180);
+            this.crowds.push(c); scene.add(c.mesh);
+            this.tints.push((TINTS[k] ?? (k === Kind.GiantDuck ? ["#FFC400"] : ["#ffffff"])).map((h) => new THREE.Color(h)));
+        }
+        const b = new Kit(); b.use(Tile.Plain).color("#f7fbfd");
+        for (let i = 0; i < 3; i++) b.push(0, 0, 0, 0, 0, (i * Math.PI * 2) / 3).at(0, 3.3, 0, (k) => k.soft(0.62, 6.2, 0.1, 0.045), 0, 0.3).pop();
+        b.color("#dce6ec").at(0, 0, 0.1, (k) => k.ball(0.5, 14, 9));
+        this.blades = new Crowd(b.geometry(), mat, 20); scene.add(this.blades.mesh);
+        const hood = new Kit(); hood.color("#ffffff", 1).at(0, 0, 0.6, (k) => k.soft(1.6, 0.07, 1.2, 0.03)); this.hood = new Crowd(hood.geometry(), mat, 90);
+        const door = new Kit(); door.color("#33414f").soft(0.05, 0.95, 1.1, 0.02); this.door = new Crowd(door.geometry(), mat, 180);
+        scene.add(this.hood.mesh, this.door.mesh, this.letters.mesh);
+    }
+    show(props: readonly Prop[], camera: THREE.Camera, aim: Prop | null, time: number, hold: (at: THREE.Vector3) => void, shakeOf: (holder: number) => number) {
+        this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        const eye = camera.position;
+        for (const p of props) {
+            const a = p.position, size = p.size, kind = p.kind, r = Math.max(size.x, size.y, size.z) * 0.75 + (kind === Kind.Turbine ? 8 : 0.5);
+            const dx = a.x - eye.x, dy = a.y - eye.y, dz = a.z - eye.z, d2 = dx * dx + dy * dy + dz * dz, far = FAR[kind] ?? 420;
+            if (d2 > far * far) continue;
+            // Shadows reach into view from things just outside it
+            this.ball.center.set(a.x, a.y, a.z); this.ball.radius = r + (d2 < 3600 ? size.y * 1.6 + 2 : 0);
+            if (!this.frustum.intersectsSphere(this.ball)) continue;
+            const o = p.rotation, f = p.fading > 0 && kind !== Kind.WaterTank ? Math.max(0.001, 1 - p.fading / 30) : p.fading > 0 ? Math.max(0.001, 1 - p.fading / 5) : 1;
+            this.q.set(o.x, o.y, o.z, o.w); this.p.set(a.x, a.y, a.z);
+            if (p.moving) hold(this.p);
+            const shake = p.holder ? shakeOf(p.holder) : 0;
+            if (shake > 0) this.p.add(this.s.set(Math.sin(time * 91), Math.sin(time * 83 + 2), Math.sin(time * 97 + 4)).multiplyScalar(0.07 * shake * shake));
+            if (kind === Kind.Rubble) this.s.set(size.x * f, size.y * f, size.z * f); else this.s.setScalar(f);
+            this.m.compose(this.p, this.q, this.s);
+            const tints = this.tints[kind]!, h = p.home, pick = p.style ? p.style : Math.abs(Math.floor(h.x * 7.3) + Math.floor(h.z * 3.7)), tint = tints[pick % tints.length] ?? WHITE;
+            const glow = p === aim ? 1 : p.holder ? 0.6 : 0;
+            this.crowds[kind]!.add(this.m, tint, glow);
+            if (kind === Kind.Sign && this.lettersN < 90 && d2 < 28900) {
+                this.letters.shop.setX(this.lettersN, Math.abs(Math.floor(h.x * 1.7) * 3 + Math.floor(h.z * 2.3) * 5) % SHOPS.length);
+                this.letters.mesh.setMatrixAt(this.lettersN++, this.m2.makeTranslation(0, 0, 0.145).premultiply(this.m));
+            }
+            if (kind === Kind.Turbine) { this.m2.makeRotationZ(p.rooted ? time * 0.9 + h.x : h.x).setPosition(0, 9.7, 1.05); this.blades.add(this.m2.premultiply(this.m), WHITE, glow); }
+            if (kind === Kind.Car && p.wreck > 1) {
+                this.q2.setFromAxisAngle(X, -0.85); this.hood.add(this.m2.compose(this.s.set(0, 0.24, 0.72), this.q2, ONE).premultiply(this.m), tint, glow);
+                this.q2.identity(); this.door.add(this.m2.compose(this.s.set(0.955, -0.08, 0), this.q2, ONE).premultiply(this.m), WHITE, glow);
+            }
+        }
+        const l = this.letters; l.mesh.count = this.lettersN; l.mesh.visible = this.lettersN > 0; l.mesh.instanceMatrix.needsUpdate = l.shop.needsUpdate = true; this.lettersN = 0;
+        for (const c of this.crowds) c.finish();
+        this.blades.finish(); this.hood.finish(); this.door.finish();
+    }
+}
+const X = new THREE.Vector3(1, 0, 0), ONE = new THREE.Vector3(1, 1, 1);

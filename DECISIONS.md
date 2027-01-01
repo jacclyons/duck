@@ -1,0 +1,69 @@
+# Decisions
+
+Choices made while building, and what was measured. The brief is in `docs/BRIEF.md`.
+
+## Cheetah questions the docs didn't answer
+
+Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same machine.
+
+| Question | Answer |
+|---|---|
+| How many bodies can a browser handle with rollback? | 310 loose bodies kept awake, 9 ducks and 150 static blocks took 2.7 ms a frame on average with two or three players, and 6.3 ms at the 95th percentile. Sleeping bodies cost little |
+| Does late joining slow down as a match grows? | `lateJoiners: "never-checked"` copies a player's state, so it doesn't depend on the match's length. Joining took 3 to 7 s, most of it loading the page |
+| Can a body's `type` change mid-match? | Yes. Trees, lamps and track are static until something grabs or hits them |
+| Can joints be made mid-match? | The API has them, but nothing here needed one, so this wasn't tested |
+| Are two machines identical? | Yes. After ten random throws by two players, both worlds and a late joiner's had the same hash at the same tick |
+
+## The match
+
+- **Names of Cheetah's own.** Simulated code can't call plain functions, so shared sums are static methods of `Calc` and `Kinds`.
+- **Damage is two bits for each cell.** A cell is 3 m wide and deep and 3.2 m tall. Collision and drawing both follow from the bits.
+- **Breaking happens before the physics step.** Bodies over 40 m/s look ahead with `Physics3D.sweep`.
+- **Fast throws tear trees, lamps and track loose** and keep 80% of their speed. Without this, a throw stopped dead at the first lamp post.
+- **Rooted things and wall signs** fall when what holds them goes.
+- **A quiet player.** The relay keeps a lost player's seat for two minutes, so their duck would hold on to you all that time. Each player's input has a counter, and when it stops for 2 s their duck lets go and falls asleep until they return. A hidden tab does the same.
+- **Rubble cap: 150**, as the brief suggested. It includes furniture that fell out of buildings. Over the cap, the oldest resting piece nobody can see shrinks away. 40 over, it may take ones in view.
+- **A falling section breaks another building once, and its own building at most twice**, so one throw can't flatten the city.
+- **Sleeping things cost time too.** One tick costs about 2.5 ms in a quiet city and 3 ms in a wrecked one, and most of that is the engine looking at each of about 1,400 bodies. So each shop has one wide awning and not three, and objects at rest leave their step first.
+
+## The map
+
+- **1,250 loose or rooted objects of 51 kinds**, 16 of them added after the first pass: picnic tables, coolers, rubber rings, sandcastles, melons, donuts, pianos, bathtubs, fridges, buses, dumpsters, boats, shopping carts, gnomes, bikes and toilets.
+- **Nothing starts inside anything else.** `City.taken` remembers what stands where while the city is built, and an object that would overlap is left out. `node tests/map.mjs` checks it. Ducks that wander into umbrellas can still push a few together.
+
+## Playing together
+
+- **The engine gets a camera that never moves.** Cheetah puts the camera named in `Simulation.load` into every input. With the real one, each turn of a player's head made everybody else play ticks again: 2.8 for each new one while walking. With a still camera it is 0.1. Nothing in the match reads the camera.
+- **The look is sent 20 times a second** while somebody else is in the room, and at once when a button changes, so throws keep their exact aim. Alone, it is sent every tick.
+- **No `predictionRange`.** It saved one or two milliseconds, and at 30 m it crashed the match in at least two of four runs, inside the physics engine (`BOX3D ASSERTION: contact->colorIndex == B3_NULL_INDEX`). 60 m wasn't tested for long enough to trust. Without it, no run has crashed.
+- **The engine delays your own input** in a shared game when corrections cost it more than 4 ms a frame. It measured 0 to 6 ticks with two players and 5 to 8 with eight. There is no setting for it. A cheaper tick lowers it.
+- **A full room and a wrong code have the same reason** in Cheetah ("failed"), so the page tells them apart by the sentence that comes with it.
+
+## Drawing
+
+- **Shading, glow and lens flare** come after the scene is drawn (`src/page/post.ts`). Low quality skips them.
+- **Everything is drawn once while the page loads**, hidden things included. Without that, the first collapse froze for about 200 ms while its shaders were made. One run still had a single frame of 61 ms when a tower first split. The worst frame of the last collapse measured was 14 ms.
+
+## Sound
+
+- **Impacts keep 70 ms apart**, unless the new one is twice as loud to the player. A wrecked tower set off 186 a second, and each cut off the one before. Now it is at most 18.
+- **Hits skip their file's quiet start**, which is 0.34 s in `hit-other-duck` and about 0.1 s in the two impacts. The page finds the place itself, and the files stay as they are.
+- **The charge repeats only from 1.21 to 1.46 s.** The whole file swells, fades and ends in silence, so a throw held at full charge would go quiet. It pulses eight times a second, and both ends of the loop are between two pulses.
+- **The menu dings**, at a new pitch each time, when the pointer reaches a button and when it clicks one. It quacked at first, and `quack.m4a` is still there.
+- **The menu and room sounds are KDE's Oxygen set**, from 2008 like the look of the menu. They replaced Windows XP's own, which aren't free to publish.
+- **Browsers keep the page silent** until the first click.
+
+## Measured
+
+January 1, 2027, on a MacBook Pro (M4 Pro) at 1920 x 1080 and medium quality. No MacBook Air was available.
+
+| What | Target | Measured |
+|---|---|---|
+| Frame rate, one player | 60 | 120, the screen's limit, in every view and during a collapse |
+| Draw calls in a typical view | under 400 | 197 to 207. 404 with the whole island in view |
+| Match time, one player | | 1.4 to 1.6 ms on average |
+| Match time, two players | | 3.2 ms standing, 6.0 running, 4.6 wrecking |
+| Match time, eight players | under 6 ms on average | 3.8 ms standing, 9.3 running, 8.5 wrecking. **Missed** |
+| Menu on screen, release build, same machine | 10 s at 50 Mbps | 0.4 s. The whole game is 6.9 MB, about 1.1 s of download at that speed |
+
+The eight players were eight browsers on one computer, which makes the numbers worse than eight computers would. After half a minute of wrecking, a frame's match time was 63 ms with all eight open, and 4.2 ms in the same wrecked city once seven were closed. How much of the eight-player miss remains on separate computers hasn't been measured.

@@ -1,14 +1,24 @@
 {
-  "name": "duckkinesis",
-  "version": "1.0.0",
-  "description": "Multiplayer telekinesis duck battles",
-  "main": "server.js",
+  "name": "duck-remake",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "vite",
+    "build": "vite build && tsc",
+    "preview": "vite preview",
+    "share": "npm run build && node publish-game.mjs dist --title \"DUCK!\""
   },
   "dependencies": {
-    "express": "^4.18.2",
-    "socket.io": "^4.7.2"
+    "@purrnet/cheetah": "0.58.0",
+    "@purrnet/three": "0.58.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@purrnet/vite": "0.58.0",
+    "@types/three": "0.188.0",
+    "playwright": "1.66.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
   }
 }

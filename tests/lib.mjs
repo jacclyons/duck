@@ -1,0 +1,27 @@
+// What every test shares: one dev server, browsers, and a few helpers.
+import { chromium } from "playwright";
+import { createServer } from "vite";
+
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function serve(port = 4173) {
+    const server = await createServer({ server: { port, strictPort: true, hmr: false, watch: null }, logLevel: "error" });
+    await server.listen();
+    return { url: `http://localhost:${port}/`, close: () => server.close() };
+}
+export const launch = () => chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--mute-audio"] });
+export async function open(browser, url, errors, name = "page", size = { width: 1280, height: 720 }) {
+    const page = await browser.newPage({ viewport: size });
+    let broke;
+    const broken = new Promise((_, no) => { broke = no; });
+    broken.catch(() => {});
+    page.on("pageerror", (e) => { errors.push(`${name}: ${e.message}`); broke(new Error(`${name}: ${e.message}`)); });
+    page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errors.push(`${name}: ${m.text()}`); });
+    await page.goto(url);
+    await Promise.race([page.waitForFunction(() => window.mine?.(), null, { timeout: 15000 }), broken]);
+    return page;
+}
+export const stats = (list) => {
+    const s = [...list].sort((a, b) => a - b), at = (q) => +(s[Math.floor(q * (s.length - 1))] ?? 0).toFixed(2);
+    return { frames: s.length, avg: +(s.reduce((a, b) => a + b, 0) / (s.length || 1)).toFixed(2), p95: at(0.95), p99: at(0.99), max: at(1) };
+};
+export const key = async (page, code, ms) => { await page.keyboard.down(code); await wait(ms); await page.keyboard.up(code); };

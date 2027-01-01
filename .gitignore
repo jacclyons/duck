@@ -1,0 +1,7 @@
+node_modules
+dist
+src/purr.generated.d.ts
+.purrnet-web-game-*.json
+# Microsoft's, so they stay on this computer
+xp-sounds
+.DS_Store

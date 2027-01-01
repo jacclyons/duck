@@ -1,0 +1,129 @@
+// Which sounds the page starts, at what pitch, and how loud the mix gets. Each part has its own browser, and they run side by side.
+import { key, launch, open, serve, wait } from "./lib.mjs";
+
+const errors = [], results = [];
+const check = (name, ok, got) => results.push(`${ok ? "ok  " : "FAIL"} ${name}: ${JSON.stringify(got)}`);
+/** Writes down each sound as it starts, and the loudest sample before and after the limiter. */
+const record = () => {
+    const urls = new WeakMap(), names = new WeakMap(), log = (window.heard = []), loud = (window.loud = { before: 0, after: 0 });
+    const bytes = Response.prototype.arrayBuffer; Response.prototype.arrayBuffer = async function () { const b = await bytes.call(this); urls.set(b, this.url); return b; };
+    const decode = BaseAudioContext.prototype.decodeAudioData; BaseAudioContext.prototype.decodeAudioData = async function (b) { const url = urls.get(b) ?? "", out = await decode.call(this, b); names.set(out, url.slice(url.lastIndexOf("/") + 1).replace(/\.\w+(\?.*)?$/, "")); return out; };
+    const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (when = 0, from = 0) { log.push({ name: names.get(this.buffer), rate: this.playbackRate.value, from, loop: this.loop ? [this.loopStart, this.loopEnd] : null, t: performance.now(), node: this }); return start.call(this, when, from); };
+    const connect = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...more) {
+        const side = to instanceof DynamicsCompressorNode ? "before" : to === this.context.destination && this instanceof DynamicsCompressorNode ? "after" : null;
+        if (side) { const meter = this.context.createScriptProcessor(2048, 2, 2); meter.onaudioprocess = (e) => { for (let i = 0; i < 2; i++) for (const v of e.inputBuffer.getChannelData(i)) loud[side] = Math.max(loud[side], Math.abs(v)); }; connect.call(this, meter); connect.call(meter, this.context.destination); }
+        return connect.call(this, to, ...more);
+    };
+};
+const heard = (page, name) => page.evaluate((n) => window.heard.filter((h) => !n || h.name?.startsWith(n)).map(({ node, ...h }) => h), name);
+const round = (v) => +v.toFixed(2), tally = (list) => list.reduce((n, h) => ({ ...n, [h.name]: (n[h.name] ?? 0) + 1 }), {});
+const apart = (list) => Math.min(...list.slice(1).map((h, i) => Math.abs(Math.log(h.rate / list[i].rate))));
+
+const server = await serve(4191);
+async function part(name, run) {
+    const browser = await launch();
+    try { await run(browser); } catch (e) { results.push(`FAIL ${name} stopped: ${e.message.split("\n")[0]}`); } finally { await browser.close(); }
+}
+/** A game alone, with its sound on. */
+async function play(browser, name) {
+    const page = await open({ newPage: async (o) => { const p = await browser.newPage(o); await p.addInitScript(record); return p; } }, server.url + "?test", errors, name);
+    await page.evaluate(() => { Object.defineProperty(window.input, "locked", { get: () => true }); });
+    await page.mouse.click(640, 360); await page.evaluate(() => window.effects.audio.start()); await wait(1500);
+    return page;
+}
+try {
+    await Promise.all([
+        part("menu", async (browser) => {
+            const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+            page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (["error", "warning"].includes(m.type())) errors.push(m.text()); });
+            await page.addInitScript(record); await page.goto(server.url); await page.waitForSelector(".tiles", { timeout: 20000 }); await page.waitForSelector("#loading", { state: "detached", timeout: 20000 });
+            await page.hover("text=Settings"); await wait(200);
+            check("silent before the first click, as browsers want", (await heard(page)).length === 0, await heard(page));
+            await page.click("text=Settings"); await wait(1200); await page.click(".back"); await wait(600);
+            const before = (await heard(page, "oxygen-message-contact-in")).length; let times = 0;
+            for (let i = 0; i < 10; i++) for (const t of ["text=How to Play", "text=Settings"]) { await page.hover(t); times++; await wait(180); }
+            const dings = (await heard(page, "oxygen-message-contact-in")).slice(before), rates = dings.map((q) => round(q.rate));
+            check("one ding for each button reached", dings.length === times, { hovers: times, dings: dings.length });
+            check("every ding differs clearly from the last", apart(dings) > 0.14 && Math.min(...rates) >= 0.75 && Math.max(...rates) <= 1.35, rates);
+            const clicks = (await heard(page, "oxygen-message-contact-in")).length; await page.click("text=Settings"); await wait(500);
+            const click = (await heard(page, "oxygen-message-contact-in")).slice(clicks); check("a click dings once", click.length === 1, click.map((q) => Math.round(q.t - click[0].t)));
+        }),
+        part("charge and jump", async (browser) => {
+            const page = await play(browser, "charge and jump");
+            await key(page, "Space", 60); await wait(900);
+            const jumps = await heard(page, "jump"); check("a jump", jumps.length === 1, jumps.map((h) => round(h.rate)));
+            await page.evaluate(() => window.give(1)); await wait(450); await page.mouse.click(640, 360, { button: "right" }); await wait(500);
+            check("letting go", (await heard(page, "drop")).length === 1, await heard(page, "drop"));
+            await page.keyboard.down("ShiftLeft"); await key(page, "Space", 1700); await wait(200); await page.keyboard.up("ShiftLeft"); await wait(2600);
+            const landings = await heard(page, "land"); check("a hard landing", landings.length > 0, landings.map((h) => h.name));
+            await page.evaluate(() => { window.heard.length = 0; }); // the jump hummed too
+            // Holds the charge longer than it takes to fill
+            await page.evaluate(() => window.give(1)); await wait(450); await page.mouse.down(); await wait(3200);
+            const top = await page.evaluate(() => window.heard.find((h) => h.name === "charge")?.node.playbackRate.value ?? 0); await page.mouse.up(); await wait(200);
+            const hum = await heard(page, "charge"); check("one hum for a long charge, held in its loud part", hum.length === 1 && hum[0].loop?.[0] === 1.21 && top > 1.5, { hums: hum.length, loop: hum[0]?.loop, top: round(top) });
+        }),
+        part("sea", async (browser) => {
+            const page = await play(browser, "sea");
+            for (let i = 0; i < 6; i++) { await page.evaluate((x) => window.warp(x, 6, 0), 210); await wait(2600); }
+            await page.evaluate(() => window.warp(0, 1.25, 18)); await wait(500);
+            // The knockouts are told to the page as the match tells it
+            await page.evaluate(async () => { const { hooks } = await import("/src/match/hooks.ts"), me = window.mine(), duck = window.ducks().find((d) => d.npc), at = { x: 0, y: 1, z: 10 }; hooks.bonk(me.id, duck.id, "", "", true, at, 40); hooks.bonk(duck.id, me.id, "", me.tag, true, at, 40); });
+            await key(page, "KeyR", 4500); await wait(500);
+            const told = (await heard(page, "oxygen-")).map((h) => h.name); check("knocking out, being knocked out, and a new city", told.join() === "oxygen-outcome-success,oxygen-dialog-error-critical,oxygen-trash-empty", told);
+            const splashes = await heard(page, "splash"); check("a splash for each fall into the sea", splashes.length === 6 && splashes.every((h) => h.from > 0.1), splashes.map((h) => `${h.name} ${round(h.rate)} from ${round(h.from)}`));
+        }),
+        part("room", async (browser) => {
+            const other = await launch();
+            try {
+                const [host, guest] = await Promise.all([browser, other].map(async (b, i) => { const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); p.on("pageerror", (e) => errors.push(`room ${i}: ${e.message}`)); await p.addInitScript(record); await p.goto(server.url); await p.waitForSelector(".tiles", { timeout: 20000 }); await p.waitForSelector("#loading", { state: "detached", timeout: 20000 }); await p.click("text=Settings"); await wait(1200); await p.click(".back"); return p; }));
+                const tunes = async (p) => (await heard(p, "oxygen-")).filter((h) => h.name !== "oxygen-message-contact-in"), names = async (p) => (await tunes(p)).map((h) => h.name), until = (p, name) => p.waitForFunction((n) => window.heard.some((h) => h.name === n), name, { timeout: 15000 }).catch(() => {});
+                await host.click("text=New Game"); await host.waitForSelector("p.code", { timeout: 20000 }); await until(host, "oxygen-desktop-login-short"); const code = await host.textContent("p.code");
+                check("a room opens with the startup sound", (await names(host)).join() === "oxygen-desktop-login-short", await names(host));
+                await guest.click("text=Join"); await guest.fill("input.code", "ZZZZZZ"); await guest.press("input.code", "Enter"); await until(guest, "oxygen-message-connectivity-error-serious"); await guest.waitForSelector(".why:not([hidden])", { timeout: 15000 });
+                check("a wrong code", (await names(guest)).join() === "oxygen-message-connectivity-error-serious", await names(guest));
+                await host.click("button.main"); await wait(600);
+                await guest.fill("input.code", code); await guest.press("input.code", "Enter"); await guest.waitForFunction(() => document.querySelector("#menu").hidden, null, { timeout: 20000 }); await until(host, "oxygen-device-added"); await wait(1500);
+                check("the host hears a friend join, once", (await names(host)).join() === "oxygen-desktop-login-short,oxygen-device-added", await names(host)); check("the friend doesn't hear their own arrival", (await names(guest)).join() === "oxygen-message-connectivity-error-serious", await names(guest));
+                await guest.evaluate(() => document.exitPointerLock()); if (!(await guest.isVisible("text=Return to Menu"))) { await guest.mouse.click(600, 300); await wait(900); await guest.evaluate(() => document.exitPointerLock()); }
+                await guest.click("text=Return to Menu"); await until(guest, "oxygen-desktop-logout"); await until(host, "oxygen-service-logout"); await wait(500);
+                check("the friend leaves, and the host hears it", (await names(host)).join() === "oxygen-desktop-login-short,oxygen-device-added,oxygen-service-logout" && (await names(guest)).join() === "oxygen-message-connectivity-error-serious,oxygen-desktop-logout", [await names(host), await names(guest)]);
+                check("those keep their own pitch", (await tunes(host)).every((h) => h.rate === 1), (await tunes(host)).map((h) => h.rate));
+            } finally { await other.close(); }
+        }),
+        part("tower", async (browser) => {
+            const page = await play(browser, "tower");
+            const t = (await page.evaluate(() => window.buildings())).filter((b) => b.n[1] >= 14 && Math.abs(b.at[0]) < 20 && b.at[2] < -70 && b.at[2] > -95)[0], front = t.at[2] + t.n[2] * 1.5;
+            for (const side of [0, -5, 5, 0, -3, 3, -6, 6]) {
+                await page.evaluate(([x, z]) => window.warp(x, 1.25, z), [t.at[0], front + 14]); await wait(150);
+                await page.evaluate(([x, y, z]) => window.face(x, y, z), [t.at[0] + side, 3, front]); await wait(80);
+                await page.evaluate(() => window.give(1)); await wait(450); await page.mouse.down(); await wait(1700); await page.mouse.up(); await wait(300);
+            }
+            await wait(5000);
+            const all = await heard(page), hits = all.filter((h) => h.name?.startsWith("impact")), falls = all.filter((h) => h.name === "building-collapse"), loud = await page.evaluate(() => window.loud);
+            let busy = 0; for (const h of hits) busy = Math.max(busy, hits.filter((o) => o.t >= h.t && o.t < h.t + 1000).length);
+            check("both impacts play", hits.some((h) => h.name === "impact-1") && hits.some((h) => h.name === "impact-2"), tally(hits));
+            check("no two impacts share a pitch", new Set(hits.map((h) => h.rate)).size === hits.length, hits.slice(0, 12).map((h) => round(h.rate)));
+            check("impacts skip the quiet start", hits.every((h) => h.from > 0.05), [...new Set(hits.map((h) => `${h.name} from ${h.from.toFixed(3)}`))]);
+            check("impacts don't pile up", busy > 0 && busy <= 20, { inOneSecond: busy });
+            const glass = all.filter((h) => h.name?.startsWith("glass")); check("glass breaks with the walls", glass.length > 0, tally(glass));
+            check("the building comes down", falls.length > 0, falls.map((h) => round(h.rate)));
+            check("the mix doesn't clip", loud.after > 0.05 && loud.after < 1, { before: round(loud.before), after: round(loud.after) });
+            console.log("tower:", JSON.stringify(tally(all)));
+        }),
+        part("duck", async (browser) => {
+            const page = await play(browser, "duck");
+            for (let i = 0; i < 6 && !(await heard(page, "hit-other-duck")).length; i++) {
+                const d = (await page.evaluate(() => window.ducks())).filter((x) => x.npc && x.at[1] < 2)[i];
+                await page.evaluate(([x, z]) => window.warp(x, 1.25, z), [d.at[0], d.at[2] + 7]); await wait(200); await page.evaluate(() => window.give(1)); await wait(450);
+                const now = (await page.evaluate((id) => window.ducks().find((x) => x.id === id), d.id)).at; await page.evaluate((p) => window.face(...p), now); await wait(50);
+                await page.mouse.down(); await wait(500); await page.mouse.up(); await wait(900);
+            }
+            const struck = await heard(page, "hit-other-duck"); check("a wandering duck is struck", struck.length > 0 && struck[0].from > 0.3, struck.slice(0, 2).map((h) => ({ rate: round(h.rate), from: round(h.from) })));
+        }),
+    ]);
+} finally {
+    console.log(results.join("\n"));
+    const real = errors.filter((e) => !e.includes("ScriptProcessorNode")); // the meter above
+    if (real.length) console.log("errors:", real.length, [...new Set(real)].slice(0, 6).join("\n"));
+    await server.close();
+}

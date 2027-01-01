@@ -1,0 +1,75 @@
+// Every gameplay number from the brief. One unit is one meter, and the match runs 60 ticks a second.
+// The match can only share literals with the page, so derived values are written out.
+
+export const GRAVITY = 32;
+export const WALK = 9.5;
+export const SPRINT = 14.5;
+export const JUMP = 9.5;
+export const TELEJUMP_MIN = 18;
+export const TELEJUMP_MAX = 55;
+export const TELEJUMP_UP = 0.5;
+export const TELEJUMP_FORWARD = 0.9;
+export const LAUNCH_DECAY = 4.5;
+export const LAUNCH_LANDING = 0.3;
+export const CHARGE_TICKS = 90;
+export const DUCK_RADIUS = 0.6;
+export const DUCK_HEIGHT = 2.4;
+export const DUCK_MASS = 1.5;
+export const PITCH_LIMIT = 1.45;
+export const SENSITIVITY = 0.004;
+export const FOV = 75;
+export const PIVOT_Y = 1.35;
+export const FIRST_Y = 0.05;
+export const FIRST_Z = 0.2;
+export const THIRD_Y = 0.5;
+export const THIRD_Z = 5.5;
+
+export const GRAB_RANGE = 40;
+export const HOLD_MIN = 2;
+export const HOLD_MAX = 40;
+export const WHEEL_STEP = 1.2;
+export const HOLD_RISE = 5;
+export const HOLD_RISE_PLAYER = 2;
+export const HOLD_RATE = 6.9;
+export const HOLD_MAX_SPEED = 40;
+export const HOLD_LOST = 6;
+export const HOLD_LOST_TICKS = 90;
+export const THROW_MIN = 28;
+export const THROW_MAX = 85;
+/** Throws fly to the point under the crosshair. False throws them parallel to the camera, as the old game did. */
+export const THROW_CONVERGES = true;
+
+export const SWEEP_SPEED = 40;
+export const CRACK_SPEED = 25;
+export const BREAK_SPEED = 55;
+export const BREAK_KEEP = 0.4;
+export const KO_SPEED = 15;
+export const RAGDOLL_DRAG = 0.995;
+export const RAGDOLL_BOUNCE = 0.3;
+export const RAGDOLL_SLOW = 2.5;
+export const RAGDOLL_TICKS = 360;
+export const RESET_TICKS = 90;
+/** A player whose machine is quiet this long lets go of everything and falls asleep until it is back. */
+export const AWAY_TICKS = 120;
+
+export const CELL = 3;
+export const STOREY = 3.2;
+export const RUBBLE_CAP = 150;
+export const RUBBLE_PER_HIT = 24;
+export const COLLAPSE_DELAY = 24;
+export const WEAK_STOREY = 0.4;
+
+export const ISLAND = 168;
+export const WATER_Y = -0.7;
+export const NPCS = 20;
+
+/** Physics layers, as bits. */
+export const L_GROUND = 1;
+export const L_BUILDING = 2;
+export const L_PROP = 4;
+export const L_DUCK = 8;
+export const L_SECTION = 16;
+
+export const WALKING = 0;
+export const RAGDOLL = 1;
+export const HELD = 2;
