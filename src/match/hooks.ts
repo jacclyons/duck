@@ -16,6 +16,7 @@ export const hooks = {
     groan(_at: Vec3, _style: number): void {},
     crumble(_at: Vec3, _size: Vec3, _speed: number, _style: number): void {},
     splash(_at: Vec3, _mine: boolean): void {},
+    splat(_at: Vec3): void {},
     struck(_at: Vec3, _speed: number, _mine: boolean, _npc: boolean): void {},
     /** Confirmed only. */
     bonk(_by: number, _victim: number, _byName: string, _victimName: string, _ko: boolean, _at: Vec3, _speed: number): void {},

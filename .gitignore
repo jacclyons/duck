@@ -5,3 +5,5 @@ src/purr.generated.d.ts
 # Microsoft's, so they stay on this computer
 xp-sounds
 .DS_Store
+# The PurrNet key and other settings of this computer
+.env.local

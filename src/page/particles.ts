@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { random } from "./art/kit.js";
 import { WATER_Y } from "../match/tuning.js";
+import { bedAt } from "./art/land.js";
 import { SUN } from "./art/sky.js";
 
 /** What a puff looks like. */
@@ -108,10 +109,10 @@ export class Debris {
                     const d = Math.max(0, 1 - DRAG[k]! * dt); vel[j + 1]! -= GRAVITY[k]! * dt; vel[j]! *= d; vel[j + 1]! *= d; vel[j + 2]! *= d;
                     if (k >= Bit.Paper) { vel[j]! += Math.sin(t * 3 + n) * 2.4 * dt; vel[j + 2]! += Math.cos(t * 2.6 + n * 1.7) * 2.4 * dt; }
                     for (let a = 0; a < 3; a++) { pos[j + a]! += vel[j + a]! * dt; rot[j + a]! += spin[j + a]! * dt; }
-                    const far = Math.hypot(pos[j]!, pos[j + 2]!), floor = (far > 168.5 ? -0.75 : 0.03) + this.size[n]! * 0.08;
+                    const bed = bedAt(pos[j]!, pos[j + 2]!), wet = bed < WATER_Y, floor = (wet ? WATER_Y - 0.05 : bed + 0.03) + this.size[n]! * 0.08;
                     if (pos[j + 1]! < floor) {
                         pos[j + 1] = floor; const hit = -vel[j + 1]!;
-                        if (far > 168.5 || hit * BOUNCE[k]! < 1.1) { this.rest[n] = 1; rot[j] = k === Bit.Splinter || k === Bit.Shard || k >= Bit.Paper ? Math.PI / 2 : Math.round(rot[j]! / 1.5708) * 1.5708 + (k === Bit.Tile ? 1.5708 : 0); rot[j + 1] = 0; if (k === Bit.Tile) rot[j] = 1.5708; }
+                        if (wet || hit * BOUNCE[k]! < 1.1) { this.rest[n] = 1; rot[j] = k === Bit.Splinter || k === Bit.Shard || k >= Bit.Paper ? Math.PI / 2 : Math.round(rot[j]! / 1.5708) * 1.5708 + (k === Bit.Tile ? 1.5708 : 0); rot[j + 1] = 0; if (k === Bit.Tile) rot[j] = 1.5708; }
                         else { vel[j + 1] = hit * BOUNCE[k]!; vel[j]! *= 0.6; vel[j + 2]! *= 0.6; for (let a = 0; a < 3; a++) spin[j + a]! *= 0.55; }
                     }
                 }

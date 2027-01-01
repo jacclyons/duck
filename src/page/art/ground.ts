@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import { ISLAND, SEABED, SEABED_R, WATER_Y } from "../../match/tuning.js";
+import { ISLAND, SEABED, SEABED_R } from "../../match/tuning.js";
 import { caustics } from "../underwater.js";
 import { Kit, random, Tile } from "./kit.js";
-import { makeWater, SUN } from "./sky.js";
+import { bedAt, wind } from "./land.js";
+import { makeWater } from "./sky.js";
 
 export const POND = { x: -63, z: 63, r: 16.5 };
 /** The park's mounds, as City.hill builds them: a radius and a height for each. */
@@ -16,8 +17,6 @@ export function lawnAt(x: number, z: number): number {
     }
     return 0;
 }
-/** How high the ground is, hills aside: flat on the island, then down the slope that City.build makes to the seabed. */
-export const bedAt = (x: number, z: number): number => Math.max(SEABED, Math.min(0, (Math.hypot(x, z) - ISLAND) / (SEABED_R - ISLAND) * SEABED));
 const ROADS = [-105, -63, -21, 21, 63, 105];
 
 type Draw = (c: CanvasRenderingContext2D, h: CanvasRenderingContext2D, s: number, r: () => number) => void;
@@ -33,7 +32,7 @@ function surface(size: number, meters: number, seed: number, draw: Draw, aniso: 
 const wrap = (x: number, y: number, r: number, s: number, f: (x: number, y: number) => void) => { for (const a of [-s, 0, s]) for (const b of [-s, 0, s]) if (x + a > -r && x + a < s + r && y + b > -r && y + b < s + r) f(x + a, y + b); };
 
 /** Flat shapes at one height, with world positions as UVs. */
-class Flat {
+export class Flat {
     private pos: number[] = []; private uv: number[] = []; private idx: number[] = [];
     constructor(private readonly y: number) {}
     /** Nothing goes farther south than this. */
@@ -65,33 +64,87 @@ class Flat {
         return mesh;
     }
 }
-export const inPark = (x: number, z: number) => x > -101 && x < -25 && z > 25 && z < 101;
-const roadFar = (r: number) => Math.sqrt(Math.max(0, 142 * 142 - r * r));
-
-export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: number): { tick: (t: number, eye: THREE.Vector3) => void; wind: { value: number } } {
-    const sand = surface(512, 6, 1, (c, h, s, r) => { c.fillStyle = "#f9e6b4"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${225 + v * 30},${196 + v * 45},${130 + v * 75},.5)`; c.fillRect(r() * s, r() * s, 1.6, 1.6); } for (let y = 0; y < 12; y++) { h.strokeStyle = "rgba(200,200,200,.35)"; h.lineWidth = 9; h.beginPath(); for (let x = 0; x <= s; x += 8) h.lineTo(x, y * s / 12 + 8 + Math.sin((x / s) * Math.PI * 4 + y) * 6); h.stroke(); } }, aniso, 0.95, 2, 0);
-    const trail = surface(512, 5, 9, (c, h, s, r) => { c.fillStyle = "#f6e3b8"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${222 + v * 33},${196 + v * 44},${146 + v * 70},.6)`; c.beginPath(); c.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); c.fill(); h.fillStyle = `rgba(${v * 255},${v * 255},${v * 255},.4)`; h.beginPath(); h.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); h.fill(); } }, aniso, 0.9, 1.5, 2);
-    const grass = surface(1024, 9, 2, (c, h, s, r) => {
+/** Every ground texture, made when a map first needs it. */
+let aniso = 4;
+export const setAniso = (n: number) => { aniso = n; };
+const once = <T>(make: () => T) => { let v: T | undefined; return () => (v ??= make()); };
+export const surfaces = {
+    sand: once(() => { const m = surface(512, 6, 1, (c, h, s, r) => { c.fillStyle = "#f9e6b4"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${225 + v * 30},${196 + v * 45},${130 + v * 75},.5)`; c.fillRect(r() * s, r() * s, 1.6, 1.6); } for (let y = 0; y < 12; y++) { h.strokeStyle = "rgba(200,200,200,.35)"; h.lineWidth = 9; h.beginPath(); for (let x = 0; x <= s; x += 8) h.lineTo(x, y * s / 12 + 8 + Math.sin((x / s) * Math.PI * 4 + y) * 6); h.stroke(); } }, aniso, 0.95, 2, 0); caustics(m); return m; }),
+    trail: once(() => surface(512, 5, 9, (c, h, s, r) => { c.fillStyle = "#f6e3b8"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${222 + v * 33},${196 + v * 44},${146 + v * 70},.6)`; c.beginPath(); c.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); c.fill(); h.fillStyle = `rgba(${v * 255},${v * 255},${v * 255},.4)`; h.beginPath(); h.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); h.fill(); } }, aniso, 0.9, 1.5, 2)),
+    grass: once(() => surface(1024, 9, 2, (c, h, s, r) => {
         c.fillStyle = "#79c52c"; c.fillRect(0, 0, s, s);
         for (let i = 0; i < 90; i++) { const x = r() * s, y = r() * s, q = 50 + r() * 110, warm = r() > 0.5; wrap(x, y, q, s, (a, b) => { const g = c.createRadialGradient(a, b, 0, a, b, q); g.addColorStop(0, warm ? "rgba(168,226,62,.34)" : "rgba(74,166,34,.34)"); g.addColorStop(1, "rgba(120,200,44,0)"); c.fillStyle = g; c.fillRect(a - q, b - q, q * 2, q * 2); }); }
         for (let i = 0; i < 26000; i++) { const x = r() * s, y = r() * s, l = 5 + r() * 9, v = r(); c.strokeStyle = `rgba(${86 + v * 110},${176 + v * 64},${30 + v * 50},.55)`; h.strokeStyle = `rgba(${v * 255},${v * 255},${v * 255},.5)`; for (const k of [c, h]) { k.lineWidth = 1.5; k.beginPath(); k.moveTo(x, y); k.lineTo(x + (r() - 0.5) * 7, y - l); k.stroke(); } }
         for (let i = 0; i < 46; i++) { const x = r() * s, y = r() * s; c.fillStyle = "#ffffff"; for (let p = 0; p < 5; p++) { c.beginPath(); c.arc(x + Math.cos(p * 1.257) * 3.4, y + Math.sin(p * 1.257) * 3.4, 2.5, 0, 7); c.fill(); } c.fillStyle = "#ffbe00"; c.beginPath(); c.arc(x, y, 2, 0, 7); c.fill(); }
-    }, aniso, 0.9, 3, 1);
-    const asphalt = surface(512, 5, 3, (c, h, s, r) => { c.fillStyle = "#8b9bab"; c.fillRect(0, 0, s, s); for (let i = 0; i < 16000; i++) { const v = 110 + r() * 80; c.fillStyle = `rgba(${v},${v + 12},${v + 24},.45)`; c.fillRect(r() * s, r() * s, 1.8, 1.8); const k = r() * 255; h.fillStyle = `rgba(${k},${k},${k},.5)`; h.fillRect(r() * s, r() * s, 2, 2); } }, aniso, 0.82, 1.5, 2);
-    const paver = surface(512, 4, 4, (c, h, s, r) => {
+    }, aniso, 0.9, 3, 1)),
+    asphalt: once(() => surface(512, 5, 3, (c, h, s, r) => { c.fillStyle = "#8b9bab"; c.fillRect(0, 0, s, s); for (let i = 0; i < 16000; i++) { const v = 110 + r() * 80; c.fillStyle = `rgba(${v},${v + 12},${v + 24},.45)`; c.fillRect(r() * s, r() * s, 1.8, 1.8); const k = r() * 255; h.fillStyle = `rgba(${k},${k},${k},.5)`; h.fillRect(r() * s, r() * s, 2, 2); } }, aniso, 0.82, 1.5, 2)),
+    paver: once(() => surface(512, 4, 4, (c, h, s, r) => {
         c.fillStyle = "#c3ced8"; c.fillRect(0, 0, s, s); h.fillStyle = "#404040"; h.fillRect(0, 0, s, s); const n = 8, q = s / n;
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = 0.93 + r() * 0.07, t = r(); c.fillStyle = t > 0.9 ? `rgb(${255 * v},${226 * v},${190 * v})` : `rgb(${243 * v},${246 * v},${248 * v})`; c.beginPath(); c.roundRect(x * q + 1.5, y * q + 1.5, q - 3, q - 3, 5); c.fill(); const k = Math.floor(165 + r() * 30); h.fillStyle = `rgb(${k},${k},${k})`; h.beginPath(); h.roundRect(x * q + 1.5, y * q + 1.5, q - 3, q - 3, 5); h.fill(); }
-    }, aniso, 0.62, 2, 3);
-    const plaza = surface(1024, 8, 5, (c, h, s, r) => {
+    }, aniso, 0.62, 2, 3)),
+    plaza: once(() => surface(1024, 8, 5, (c, h, s, r) => {
         c.fillStyle = "#b9c6d0"; c.fillRect(0, 0, s, s); h.fillStyle = "#404040"; h.fillRect(0, 0, s, s); const n = 8, q = s / n, hues = ["#ffffff", "#f6f4ec", "#dff3fb", "#ffe9ae"];
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (let k = 0; k < 2; k++) { c.fillStyle = hues[(x + y * 3 + k) % 7 === 0 ? 3 : (x + y) % 2 ? 2 : r() > 0.5 ? 0 : 1]!; const g = 2; for (const t of [c, h]) { if (t === h) h.fillStyle = `rgb(180,180,180)`; t.beginPath(); if (k) { t.moveTo(x * q + g * 2, y * q + g); t.lineTo(x * q + q - g, y * q + g); t.lineTo(x * q + q - g, y * q + q - g * 2); } else { t.moveTo(x * q + g, y * q + g * 2); t.lineTo(x * q + q - g * 2, y * q + q - g); t.lineTo(x * q + g, y * q + q - g); } t.fill(); } }
-    }, aniso, 0.34, 1.5, 4);
-    const boards = surface(512, 4, 6, (c, h, s, r) => { const n = 12, q = s / n; h.fillStyle = "#303030"; h.fillRect(0, 0, s, s); for (let y = 0; y < n; y++) { const v = 0.86 + r() * 0.14; c.fillStyle = `rgb(${236 * v},${196 * v},${142 * v})`; c.fillRect(0, y * q, s, q); c.fillStyle = "rgba(95,58,22,.6)"; c.fillRect(0, y * q, s, 3); for (let i = 0; i < 9; i++) { c.fillStyle = "rgba(130,84,36,.16)"; c.fillRect(0, y * q + 4 + r() * (q - 7), s, 1.6); } h.fillStyle = "#b4b4b4"; h.fillRect(0, y * q + 3, s, q - 3); } }, aniso, 0.7, 2.5, 3);
+    }, aniso, 0.34, 1.5, 4)),
+    boards: once(() => surface(512, 4, 6, (c, h, s, r) => { const n = 12, q = s / n; h.fillStyle = "#303030"; h.fillRect(0, 0, s, s); for (let y = 0; y < n; y++) { const v = 0.86 + r() * 0.14; c.fillStyle = `rgb(${236 * v},${196 * v},${142 * v})`; c.fillRect(0, y * q, s, q); c.fillStyle = "rgba(95,58,22,.6)"; c.fillRect(0, y * q, s, 3); for (let i = 0; i < 9; i++) { c.fillStyle = "rgba(130,84,36,.16)"; c.fillRect(0, y * q + 4 + r() * (q - 7), s, 1.6); } h.fillStyle = "#b4b4b4"; h.fillRect(0, y * q + 3, s, q - 3); } }, aniso, 0.7, 2.5, 3)),
+    snow: once(() => surface(1024, 9, 12, (c, h, s, r) => {
+        c.fillStyle = "#f2f7ff"; c.fillRect(0, 0, s, s);
+        for (let i = 0; i < 70; i++) { const x = r() * s, y = r() * s, q = 60 + r() * 130, cold = r() > 0.5; wrap(x, y, q, s, (a, b) => { for (const [k, l] of [[c, cold ? "rgba(214,228,252,.3)" : "rgba(255,255,255,.5)"], [h, cold ? "rgba(70,70,70,.3)" : "rgba(210,210,210,.3)"]] as const) { const g = k.createRadialGradient(a, b, 0, a, b, q); g.addColorStop(0, l); g.addColorStop(1, "rgba(160,170,190,0)"); k.fillStyle = g; k.fillRect(a - q, b - q, q * 2, q * 2); } }); }
+        for (let i = 0; i < 5000; i++) { const v = r(); c.fillStyle = v > 0.5 ? "rgba(255,255,255,.9)" : "rgba(190,208,240,.35)"; c.fillRect(r() * s, r() * s, 1.6, 1.6); }
+    }, aniso, 0.72, 4, 1)),
+    /** Snow that many feet have walked on. */
+    packed: once(() => surface(512, 6, 13, (c, h, s, r) => {
+        c.fillStyle = "#cfdbee"; c.fillRect(0, 0, s, s);
+        for (let i = 0; i < 260; i++) { const x = r() * s, y = r() * s, a = r() * 6.3; for (const [k, l] of [[c, "rgba(150,172,208,.42)"], [h, "rgba(50,50,50,.5)"]] as const) { k.fillStyle = l; for (const t of [-0.5, 0, 0.5]) { k.beginPath(); k.ellipse(x + Math.cos(a + t) * 8, y + Math.sin(a + t) * 8, 8, 2.6, a + t, 0, 7); k.fill(); } } }
+        for (let i = 0; i < 4000; i++) { c.fillStyle = `rgba(255,255,255,${r() * 0.6})`; c.fillRect(r() * s, r() * s, 2, 2); }
+    }, aniso, 0.8, 3, 2)),
+    ice: once(() => {
+        const m = surface(1024, 16, 14, (c, h, s, r) => {
+            c.fillStyle = "#a5d3ee"; c.fillRect(0, 0, s, s);
+            for (let i = 0; i < 40; i++) { const x = r() * s, y = r() * s, q = 60 + r() * 120; wrap(x, y, q, s, (a, b) => { const g = c.createRadialGradient(a, b, 0, a, b, q); g.addColorStop(0, r() > 0.5 ? "rgba(214,240,255,.5)" : "rgba(104,168,212,.5)"); g.addColorStop(1, "rgba(165,211,238,0)"); c.fillStyle = g; c.fillRect(a - q, b - q, q * 2, q * 2); }); }
+            for (let i = 0; i < 34; i++) { let x = r() * s, y = r() * s, a = r() * 6.3; for (const k of [c, h]) { k.strokeStyle = k === c ? "rgba(255,255,255,.75)" : "rgba(40,40,40,.6)"; k.lineWidth = 1 + r() * 1.8; k.beginPath(); k.moveTo(x, y); } for (let n = 0; n < 12; n++) { a += (r() - 0.5) * 0.9; x += Math.cos(a) * 26; y += Math.sin(a) * 26; c.lineTo(x, y); h.lineTo(x, y); } c.stroke(); h.stroke(); }
+        }, aniso, 0.07, 0.6, 3);
+        m.metalness = 0.25; m.envMapIntensity = 1.5; return m;
+    }),
+};
+
+export const inPark = (x: number, z: number) => x > -101 && x < -25 && z > 25 && z < 101;
+const roadFar = (r: number) => Math.sqrt(Math.max(0, 142 * 142 - r * r));
+
+/** Tufts of grass that lean in the wind. */
+export function growGrass(scene: THREE.Object3D, spots: readonly (readonly [number, number])[], r: () => number, high = lawnAt) {
+    const blade = new THREE.BufferGeometry(), bp: number[] = [], bc: number[] = [], bn: number[] = [];
+    for (let i = 0; i < 6; i++) { const a = i * 2.4, q = 0.09 + (i % 3) * 0.07, x = Math.sin(a) * q, z = Math.cos(a) * q, h2 = 0.15 + (i % 4) * 0.045, w = 0.02; bp.push(x - w * Math.cos(a), 0, z + w * Math.sin(a), x + w * Math.cos(a), 0, z - w * Math.sin(a), x * 1.9, h2, z * 1.9); bc.push(0.17, 0.52, 0.018, 0.17, 0.52, 0.018, 0.42, 0.80, 0.07); for (let j = 0; j < 3; j++) bn.push(0, 1, 0); }
+    blade.setAttribute("position", new THREE.Float32BufferAttribute(bp, 3)); blade.setAttribute("color", new THREE.Float32BufferAttribute(bc, 3)); blade.setAttribute("normal", new THREE.Float32BufferAttribute(bn, 3));
+    const bm = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.5 });
+    bm.onBeforeCompile = (s) => { s.uniforms.uWind = wind; s.vertexShader = "uniform float uWind;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        vec3 root = instanceMatrix[3].xyz; float bend = position.y*position.y; transformed.x += bend*(0.5*sin(uWind*1.7 + root.x*0.22 + root.z*0.13) + 0.25*sin(uWind*4.1 + root.x)); transformed.z += bend*0.3*cos(uWind*1.3 + root.z*0.2);`).replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0,1.0,0.0);"); };
+    const tufts = new THREE.InstancedMesh(blade, bm, spots.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    spots.forEach(([x, z], i) => { const s = 0.8 + r() * 1.1; tufts.setMatrixAt(i, m.compose(new THREE.Vector3(x, high(x, z), z), q.setFromAxisAngle(up, r() * 6), new THREE.Vector3(s, s * (0.8 + r() * 0.5), s))); });
+    tufts.receiveShadow = true; tufts.frustumCulled = false; scene.add(tufts);
+}
+/** Flowers of five colors. */
+export function growFlowers(scene: THREE.Object3D, petals: readonly (readonly [number, number, number])[], r: () => number, high = lawnAt) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const fk = new Kit(); fk.color("#4fae2a").at(0, 0.17, 0, (k) => k.cyl(0.014, 0.018, 0.34, 5, 0));
+    for (let i = 0; i < 6; i++) fk.color("#ffffff", 1).at(Math.sin(i * 1.047) * 0.085, 0.36, Math.cos(i * 1.047) * 0.085, (k) => k.ball(0.062, 6, 4, 0.4), 0, i * 1.047, 0);
+    fk.color("#ffbe00").at(0, 0.38, 0, (k) => k.ball(0.05, 6, 4, 0.7));
+    const fg = fk.geometry(), fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 0.6 });
+    fm.onBeforeCompile = (s) => { s.uniforms.uWind = wind; s.vertexShader = "uniform float uWind; attribute float tint; attribute vec3 aColor;\n" + s.vertexShader.replace("#include <color_vertex>", "#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, vColor.rgb*aColor, step(0.5, tint));").replace("#include <begin_vertex>", `#include <begin_vertex>
+        vec3 root = instanceMatrix[3].xyz; transformed.x += position.y*position.y*(0.5*sin(uWind*1.7 + root.x*0.22 + root.z*0.13) + 0.2*sin(uWind*3.7 + root.x*3.0));`); };
+    const fc = ["#ff5fa2", "#ffffff", "#ffbe00", "#ff8a1f", "#b07bff"].map((c) => new THREE.Color(c)), hue = new Float32Array(petals.length * 3);
+    const flowers = new THREE.InstancedMesh(fg, fm, petals.length);
+    petals.forEach(([x, z, c], i) => { const s = 1 + r() * 0.8; flowers.setMatrixAt(i, m.compose(new THREE.Vector3(x, high(x, z), z), q.setFromAxisAngle(up, r() * 6), new THREE.Vector3(s, s, s))); fc[c]!.toArray(hue, i * 3); });
+    fg.setAttribute("aColor", new THREE.InstancedBufferAttribute(hue, 3)); flowers.receiveShadow = true; flowers.frustumCulled = false; scene.add(flowers);
+}
+
+/** The ground of the first map. */
+export function makeGround(scene: THREE.Object3D, facade: THREE.Material): (t: number) => void {
+    const sand = surfaces.sand(), trail = surfaces.trail(), grass = surfaces.grass(), asphalt = surfaces.asphalt(), paver = surfaces.paver(), plaza = surfaces.plaza(), boards = surfaces.boards();
     const paint = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -40 });
     const curbM = new THREE.MeshStandardMaterial({ color: "#eef3f6", roughness: 0.6 });
 
     // The island: flat to the shore, then sloping under the water to the seabed, as City.build makes it
-    caustics(sand);
     const prof: [number, number][] = [[3000, SEABED], [600, SEABED], [SEABED_R + 2, SEABED], [SEABED_R - 2, bedAt(SEABED_R - 2, 0)], [210, bedAt(210, 0)], [ISLAND + 1, bedAt(ISLAND + 1, 0) - 0.02], [ISLAND, -0.02]];
     const island = new THREE.LatheGeometry([...prof, [ISLAND - 0.5, -0.02], [0.01, -0.02]].map(([x, y]) => new THREE.Vector2(x, y)), 96);
     const ip = island.attributes.position!, iu = island.attributes.uv!;
@@ -141,16 +194,14 @@ export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: nu
     const pm = new THREE.Mesh(pier.geometry(), facade); pm.receiveShadow = pm.castShadow = true; scene.add(pm);
 
     // Water
-    const sea = makeWater(new THREE.CircleGeometry(1900, 96).rotateX(-Math.PI / 2), new THREE.Vector4(0, 0, ISLAND + 2.2, 1), 46);
-    sea.mesh.position.y = WATER_Y; sea.mesh.renderOrder = 1;
-    const pond = makeWater(new THREE.CircleGeometry(POND.r + 0.2, 64).rotateX(-Math.PI / 2), new THREE.Vector4(POND.x, POND.z, POND.r, -1), 11, 0.55);
+    const pond = makeWater(new THREE.CircleGeometry(POND.r + 0.2, 64).rotateX(-Math.PI / 2), new THREE.Vector3(POND.x, POND.z, POND.r), 11, 0.55);
     pond.mesh.position.set(POND.x, 0.03, POND.z); pond.mesh.renderOrder = 1; Object.assign(pond.mesh.material, { polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -80 });
     const rim = new Kit(); rim.use(Tile.Plain);
     const rr = random(4);
     for (let i = 0; i < 58; i++) { const a = (i / 58) * Math.PI * 2; rim.color(["#eef3f5", "#dfe8ec", "#f6f2e8"][i % 3]!).at(POND.x + Math.sin(a) * (POND.r + 0.5), 0.1, POND.z + Math.cos(a) * (POND.r + 0.5), (k) => k.ball(0.62 + rr() * 0.4, 7, 5, 0.5), 0, rr() * 6); }
     for (let i = 0; i < 16; i++) { const a = rr() * 6.28, d = 4 + rr() * 10; rim.color("#4fae2a").at(POND.x + Math.sin(a) * d, 0.07, POND.z + Math.cos(a) * d, (k) => k.lathe([[0.55 + rr() * 0.3, 0], [0, 0.03]], 12, 5.7, false), 0, rr() * 6); if (i % 2) rim.color("#ff8fc2").at(POND.x + Math.sin(a) * d, 0.2, POND.z + Math.cos(a) * d, (k) => k.lathe([[0.02, -0.1], [0.24, 0.06], [0.12, 0.16], [0, 0.1]], 8)); }
     const rimM = new THREE.Mesh(rim.geometry(), facade); rimM.receiveShadow = true;
-    scene.add(sea.mesh, pond.mesh, rimM);
+    scene.add(pond.mesh, rimM);
 
     for (const k of HILLS) {
         const g = new THREE.LatheGeometry([...MOUND].reverse().map(([a, b]) => new THREE.Vector2(a * k.r * 1.012, b * k.h + (a === 1 ? 0 : 0.03))), 40), at = g.attributes.position!, uv = g.attributes.uv!;
@@ -158,8 +209,8 @@ export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: nu
         const turf = grass.clone(); turf.side = THREE.DoubleSide; turf.polygonOffset = false;
         const hill = new THREE.Mesh(g, turf); hill.position.set(k.x, 0, k.z); hill.receiveShadow = true; scene.add(hill);
     }
-    // Tufts of grass that lean in the wind, on the lawns only
-    const wind = { value: 0 }, r = random(11), spots: [number, number][] = [];
+    // Grass on the lawns only
+    const r = random(11), spots: [number, number][] = [];
     while (spots.length < 17000) {
         const park = r() < 0.62, x = park ? -101 + r() * 76 : (r() - 0.5) * 290, z = park ? 25 + r() * 76 : (r() - 0.5) * 290;
         if (Math.hypot(x, z) > 143 || z > 110) continue;
@@ -167,31 +218,12 @@ export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: nu
         if (park ? Math.abs(x - POND.x) < 2.4 || Math.abs(z - POND.z) < 2.4 : ROADS.some((q) => Math.abs(x - q) < 5.4 || Math.abs(z - q) < 5.4) || (Math.hypot(Math.round(x / 42) * 42, Math.round(z / 42) * 42) < 138)) continue;
         spots.push([x, z]);
     }
-    const blade = new THREE.BufferGeometry(), bp: number[] = [], bc: number[] = [], bn: number[] = [];
-    for (let i = 0; i < 6; i++) { const a = i * 2.4, q = 0.09 + (i % 3) * 0.07, x = Math.sin(a) * q, z = Math.cos(a) * q, h2 = 0.15 + (i % 4) * 0.045, w = 0.02; bp.push(x - w * Math.cos(a), 0, z + w * Math.sin(a), x + w * Math.cos(a), 0, z - w * Math.sin(a), x * 1.9, h2, z * 1.9); bc.push(0.17, 0.52, 0.018, 0.17, 0.52, 0.018, 0.42, 0.80, 0.07); for (let j = 0; j < 3; j++) bn.push(0, 1, 0); }
-    blade.setAttribute("position", new THREE.Float32BufferAttribute(bp, 3)); blade.setAttribute("color", new THREE.Float32BufferAttribute(bc, 3)); blade.setAttribute("normal", new THREE.Float32BufferAttribute(bn, 3));
-    const bm = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.5 });
-    bm.onBeforeCompile = (s) => { s.uniforms.uWind = wind; s.vertexShader = "uniform float uWind;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec3 root = instanceMatrix[3].xyz; float bend = position.y*position.y; transformed.x += bend*(0.5*sin(uWind*1.7 + root.x*0.22 + root.z*0.13) + 0.25*sin(uWind*4.1 + root.x)); transformed.z += bend*0.3*cos(uWind*1.3 + root.z*0.2);`).replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0,1.0,0.0);"); };
-    const tufts = new THREE.InstancedMesh(blade, bm, spots.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    spots.forEach(([x, z], i) => { const s = 0.8 + r() * 1.1; tufts.setMatrixAt(i, m.compose(new THREE.Vector3(x, lawnAt(x, z), z), q.setFromAxisAngle(up, r() * 6), new THREE.Vector3(s, s * (0.8 + r() * 0.5), s))); });
-    tufts.receiveShadow = true; tufts.frustumCulled = false; scene.add(tufts);
+    growGrass(scene, spots, r);
     // Flowers, in drifts
-    const fk = new Kit(); fk.color("#4fae2a").at(0, 0.17, 0, (k) => k.cyl(0.014, 0.018, 0.34, 5, 0));
-    for (let i = 0; i < 6; i++) fk.color("#ffffff", 1).at(Math.sin(i * 1.047) * 0.085, 0.36, Math.cos(i * 1.047) * 0.085, (k) => k.ball(0.062, 6, 4, 0.4), 0, i * 1.047, 0);
-    fk.color("#ffbe00").at(0, 0.38, 0, (k) => k.ball(0.05, 6, 4, 0.7));
     const petals: [number, number, number][] = [], drift = (x: number, z: number, wide: number, n: number, c: number) => { for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * wide; petals.push([x + Math.sin(a) * d, z + Math.cos(a) * d, c < 0 ? Math.floor(r() * 5) : c]); } };
     drift(-38, 36, 7.5, 150, -1); drift(-89, 40, 8.5, 190, -1);
     for (let i = 0; i < 26; i++) { const x = -98 + r() * 70, z = 28 + r() * 70; if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 8 || Math.abs(x - POND.x) < 5 || Math.abs(z - POND.z) < 5) continue; drift(x, z, 1.3 + r() * 1.6, 24, i % 5); }
     for (const [x, z] of [[-15, -15], [15, -15], [-15, 15], [15, 15]] as const) drift(x, z, 0.001, 0, 0);
-    const fg = fk.geometry(), fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, envMapIntensity: 0.6 });
-    fm.onBeforeCompile = (s) => { s.uniforms.uWind = wind; s.vertexShader = "uniform float uWind; attribute float tint; attribute vec3 aColor;\n" + s.vertexShader.replace("#include <color_vertex>", "#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, vColor.rgb*aColor, step(0.5, tint));").replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec3 root = instanceMatrix[3].xyz; transformed.x += position.y*position.y*(0.5*sin(uWind*1.7 + root.x*0.22 + root.z*0.13) + 0.2*sin(uWind*3.7 + root.x*3.0));`); };
-    const fc = ["#ff5fa2", "#ffffff", "#ffbe00", "#ff8a1f", "#b07bff"].map((c) => new THREE.Color(c)), hue = new Float32Array(petals.length * 3);
-    const flowers = new THREE.InstancedMesh(fg, fm, petals.length);
-    petals.forEach(([x, z, c], i) => { const s = 1 + r() * 0.8; flowers.setMatrixAt(i, m.compose(new THREE.Vector3(x, lawnAt(x, z), z), q.setFromAxisAngle(up, r() * 6), new THREE.Vector3(s, s, s))); fc[c]!.toArray(hue, i * 3); });
-    fg.setAttribute("aColor", new THREE.InstancedBufferAttribute(hue, 3)); flowers.receiveShadow = true; flowers.frustumCulled = false; scene.add(flowers);
-    void SUN;
-    return { tick: (t, eye) => { sea.tick(t); sea.mesh.position.x = eye.x; sea.mesh.position.z = eye.z; // it has no edge to reach
-        pond.tick(t); wind.value = t; }, wind };
+    growFlowers(scene, petals, r);
+    return (t) => pond.tick(t);
 }

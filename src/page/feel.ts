@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Duck } from "../match/duck.js";
 import { FIRST_Y, FIRST_Z, PIVOT_Y, THIRD_Y, THIRD_Z } from "../match/tuning.js";
-import { bedAt } from "./art/ground.js";
+import { bedAt } from "./art/land.js";
 
 const FREEZE_EASE = 100;
 /** Boxes the camera can't go through. */
@@ -77,7 +77,9 @@ export class Feel {
         this.run += ((me.sprinting && me.grounded ? 6 : me.sprinting ? 4 : 0) - this.run) * (1 - Math.exp(-dt * 8));
         const s = this.trauma * this.trauma * this.shakeAmount, n = (k: number) => Math.sin(t * 31 * k + k * 40) * 0.6 + Math.sin(t * 53 * k + k * 11) * 0.4;
         if (s > 0) { camera.position.add(this.off.set(n(1) * 0.25 * s, n(1.3) * 0.25 * s, 0).applyQuaternion(camera.quaternion)); camera.rotateZ(n(0.9) * 0.05 * s); }
-        const fov = this.baseFov + Math.min(12, this.run + this.kick);
+        // A phone held upright would only show a narrow strip, so it looks further up and down
+        const tall = camera.aspect < 1 ? Math.min(100, (Math.atan(Math.tan((27 * Math.PI) / 180) / camera.aspect) * 360) / Math.PI) : 0;
+        const fov = Math.max(this.baseFov, tall) + Math.min(12, this.run + this.kick);
         if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }
 }

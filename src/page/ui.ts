@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { Words } from "./effects.js";
+import { listing, type OpenRoom } from "./rooms.js";
 import { save, saved } from "./settings.js";
+import { canInstall } from "./touch.js";
 
 /** A small element builder. Strings are always inserted as plain text. */
 type Child = Node | string;
@@ -14,6 +16,7 @@ const ICONS = {
     join: `<rect x="31" y="8" width="58" height="84" rx="9" fill="#28a8f0"/><rect x="39" y="16" width="42" height="76" rx="4" fill="#dff5ff"/><path d="M39 16l27 10v70l-27-4z" fill="#7dd3fc"/><circle cx="59" cy="58" r="4" fill="#ffbe00"/><path d="M31 92h58" stroke="#1a7fc4" stroke-width="5" stroke-linecap="round"/>`,
     offline: `<ellipse cx="60" cy="80" rx="52" ry="14" fill="#7fe9e4"/><path d="M18 78c8-17 24-24 42-24s34 7 42 24c-22 9-62 9-84 0z" fill="#ffe3a3"/><path d="M58 60c2-16 1-26-4-38" stroke="#b87a3c" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M54 22c-12-13-27-9-32 3 11-3 21-3 32-3zm0 0c-3-16-20-20-30-13 12 2 21 6 30 13zm0 0c8-14 26-14 32-2-11-2-21-1-32 2zm0 0c12-3 24 6 23 19-6-10-13-15-23-19z" fill="#6fcb26"/>`,
     help: `<rect x="40" y="6" width="38" height="36" rx="8" fill="#ffbe00"/><rect x="0" y="50" width="38" height="36" rx="8" fill="#ffbe00" transform="translate(-1)"/><rect x="40" y="50" width="38" height="36" rx="8" fill="#ffbe00"/><rect x="81" y="50" width="38" height="36" rx="8" fill="#ffbe00"/><g fill="#7a4a00" font-family="M PLUS Rounded 1c" font-weight="800" font-size="24" text-anchor="middle"><text x="59" y="33">W</text><text x="18" y="77">A</text><text x="59" y="77">S</text><text x="100" y="77">D</text></g>`,
+    thumbs: `<circle cx="42" cy="52" r="34" fill="#dff5ff" stroke="#28a8f0" stroke-width="6"/><circle cx="52" cy="42" r="17" fill="#28a8f0"/><circle cx="99" cy="66" r="17" fill="#ffbe00"/><circle cx="96" cy="25" r="11" fill="#ffbe00"/>`,
     settings: `<path fill="#8fa6b6" d="M52 6h16l3 12 9 4 11-6 11 11-6 11 4 9 12 3v16l-12 3-4 9 6 11-11 11-11-6-9 4-3 12H52l-3-12-9-4-11 6-11-11 6-11-4-9-12-3V50l12-3 4-9-6-11 11-11 11 6 9-4z" transform="translate(8 -2) scale(.87)"/><circle cx="60" cy="48" r="16" fill="#f2f7fa"/>`,
     back: `<path d="M14 5l-7 7 7 7"/>`,
 };
@@ -21,13 +24,22 @@ const ICONS = {
 export type Mode = "menu" | "play" | "pause";
 /** What the menu asks the page to do. Results are a message to show, or nothing. */
 export interface Actions {
-    host(): Promise<{ room?: string; why?: string }>; join(code: string): Promise<string | undefined>; offline(): void; play(): void; leave(): void;
+    host(): Promise<{ room?: string; why?: string }>; join(code: string, picked: boolean): Promise<string | undefined>; rooms(): Promise<OpenRoom[] | null>; offline(): void; play(): void; leave(): void;
     rename(): void; settings(): void; click(): void; hover(): void; progress(): number;
+    /** Whether a finger plays. */
+    touch(): boolean; respawn(everyone: boolean): void;
 }
 const $ = <T extends Element>(q: string): T => document.querySelector<T>(q)!;
+/** In the order of MapId in the match. */
+const MAPS = [["Duck City", "Towers, a park and a beach"], ["Sunset Keys", "Islands joined by bridges"], ["Mount Waddle", "A peak and a frozen lake"]] as const;
 const KEYS: [string[], string][] = [
     [["W", "A", "S", "D"], "Walk, or swim where you look"], [["Shift"], "Sprint"], [["Space"], "Jump, or swim up"], [["Shift", "Space"], "Hold for a big jump"], [["E"], "Grab"], [["Click"], "Hold, then let go to throw"],
-    [["Right click"], "Drop"], [["Wheel"], "Push or pull what you hold"], [["P"], "Change the camera"], [["1", "2", "3", "4", "5"], "Emotes"], [["R"], "Respawn"], [["R"], "Hold to rebuild the city"],
+    [["Right click"], "Drop"], [["Wheel"], "Push or pull what you hold"], [["P"], "Change the camera"], [["1", "2", "3", "4", "5"], "Emotes"], [["R"], "Respawn"], [["R"], "Hold to rebuild the island"],
+];
+/** The same for a touch screen. */
+const TOUCHES: [string[], string][] = [
+    [["Left thumb"], "Walk, or swim where you look"], [["To the edge"], "Sprint"], [["Drag"], "Look around"], [["Jump"], "Jump, or swim up"], [["Big jump"], "Hold, then let go"], [["Grab"], "Pick up what you look at"],
+    [["Throw"], "Hold, drag to aim, let go"], [["Drop"], "Let go of it"], [["+", "-"], "Push or pull what you hold"], [["Pause"], "Respawn, or rebuild the island"],
 ];
 
 export class Ui implements Words {
@@ -38,7 +50,7 @@ export class Ui implements Words {
     private room = ""; private readonly v = new THREE.Vector3(); private hintText = "";
     duckPicture = "";
     constructor(private readonly act: Actions) {
-        this.menu.addEventListener("pointerover", (e) => { const b = (e.target as Element).closest("button"); if (b && !b.contains(e.relatedTarget as Node | null)) act.hover(); });
+        this.menu.addEventListener("pointerover", (e) => { if (e.pointerType === "touch") return; const b = (e.target as Element).closest("button"); if (b && !b.contains(e.relatedTarget as Node | null)) act.hover(); });
         this.menu.addEventListener("click", (e) => { if ((e.target as Element).closest("button")) act.click(); });
     }
 
@@ -59,8 +71,20 @@ export class Ui implements Words {
         this.mode = "menu"; this.tagBox.hidden = true;
         const tile = (text: string, icon: Node, go: () => void, big = false) => el("button", { class: big ? "tile big" : "tile", onclick: go }, icon, el("span", {}, text));
         this.show(this.mark0(), ...(why ? [el("p", { class: "why", role: "alert" }, why)] : []),
-            el("div", { class: "tiles" }, tile("New Game", el("img", { src: this.duckPicture, alt: "" }), () => void this.newGame(), true), tile("Join", svg(ICONS.join), () => this.joinCard()), tile("Play Offline", svg(ICONS.offline), () => this.act.offline()),
-                tile("How to Play", svg(ICONS.help), () => this.help()), tile("Settings", svg(ICONS.settings), () => this.settings())), this.nameField());
+            el("div", { class: "tiles" }, tile("New Game", el("img", { src: this.duckPicture, alt: "" }), () => this.maps("New Game", "Open a Room", () => void this.newGame(), listing), true), tile("Join", svg(ICONS.join), () => this.joinCard()), tile("Play Offline", svg(ICONS.offline), () => this.maps("Play Offline", "Play", () => this.act.offline())),
+                tile("How to Play", svg(this.act.touch() ? ICONS.thumbs : ICONS.help), () => this.help()), tile("Settings", svg(ICONS.settings), () => this.settings())), this.nameField(), ...(canInstall() ? [el("p", { class: "tip" }, "For full screen, open the Share menu and add DUCK! to your Home Screen")] : []));
+    }
+    /** Picks the map, which the island behind the menu turns into right away. */
+    private maps(title: string, go: string, then: () => void, list = false) {
+        const one = ([name, about]: readonly [string, string], i: number) => {
+            const pick = el("input", { type: "radio", name: "map", value: i, checked: i === saved.map, autofocus: i === saved.map });
+            pick.addEventListener("change", () => { saved.map = i; save(); this.act.click(); });
+            return el("label", { class: "map" }, pick, el("img", { src: `/maps/${i}.jpg`, alt: "", width: 400, height: 250 }), el("strong", {}, name), el("span", {}, about));
+        };
+        const open = el("input", { type: "checkbox", checked: saved.listed }); open.addEventListener("change", () => { saved.listed = open.checked; save(); this.act.click(); });
+        const form = el("form", { class: "stack" }, el("div", { class: "maps", role: "radiogroup", "aria-label": "Map" }, ...MAPS.map(one)), ...(list ? [el("label", { class: "open" }, open, "Anyone can join from the room list")] : []), el("button", { class: "btn main", type: "submit" }, go));
+        form.addEventListener("submit", (e) => { e.preventDefault(); then(); });
+        this.show(this.mark0(), this.card(title, () => this.home(), true, form));
     }
     private async newGame() {
         this.show(this.mark0(), this.card("Opening a room", null, false, el("div", { class: "bar busy" }, el("i", { style: "width:60%" }))));
@@ -69,24 +93,39 @@ export class Ui implements Words {
         this.invite("Your room", null, el("button", { class: "btn main", onclick: () => this.act.play() }, "Play"));
     }
     private invite(title: string, back: (() => void) | null, ...more: Node[]) {
+        const link = () => `${location.origin}${location.pathname}?join=${this.room}`;
         const copy = (label: string, text: () => string) => { const b = el("button", { class: "btn" }, label); b.addEventListener("click", () => void navigator.clipboard.writeText(text()).then(() => "Copied", () => "Couldn't copy").then((s) => { b.textContent = s; setTimeout(() => { b.textContent = label; }, 1400); })); return b; };
-        this.show(this.mark0(), this.card(title, back, false, el("p", { class: "code" }, this.room), el("div", { class: "row" }, copy("Copy Code", () => this.room), copy("Copy Invite Link", () => `${location.origin}${location.pathname}?join=${this.room}`)), ...more));
+        this.show(this.mark0(), this.card(title, back, false, el("p", { class: "code" }, this.room), el("div", { class: "row" }, copy("Copy Code", () => this.room), this.act.touch() && "share" in navigator ? el("button", { class: "btn", onclick: () => void navigator.share({ title: "DUCK!", url: link() }).catch(() => {}) }, "Share Invite Link") : copy("Copy Invite Link", link)), ...more));
     }
     joinCard(code = "", why = "") {
-        const input = el("input", { class: "field code", "aria-label": "Room code", maxLength: 8, value: code, autocomplete: "off", spellcheck: false, autofocus: true }), go = el("button", { class: "btn main", type: "submit" }, "Join Game"), told = el("p", { class: "why", role: "alert", hidden: !why }, why);
-        const form = el("form", { class: "stack" }, input, told, go);
+        const input = el("input", { class: "field code", "aria-label": "Room code", maxLength: 8, value: code, autocomplete: "off", autocapitalize: "characters", spellcheck: false, autofocus: !this.act.touch() }), go = el("button", { class: "btn main", type: "submit" }, "Join Game"), told = el("p", { class: "why", role: "alert", hidden: !why }, why);
+        const form = el("form", { class: listing ? "by-code" : "stack" }, input, ...(listing ? [] : [told]), go);
         const ready = () => { go.disabled = input.value.trim().length < 4; }; ready();
         input.addEventListener("input", () => { ready(); told.hidden = true; });
         form.addEventListener("submit", (e) => { e.preventDefault(); this.act.click(); if (!go.disabled) void this.joining(input.value.trim().toUpperCase()); });
-        this.show(this.mark0(), this.card("Join", () => this.home(), false, form)); input.focus();
+        this.show(this.mark0(), this.card("Join", () => this.home(), listing, ...(listing ? [told, this.roomList(), el("h2", {}, "Or use a code")] : []), form));
     }
-    async joining(code: string) {
+    /** The open rooms, looked up again every few seconds for as long as they're on the screen. */
+    private roomList() {
+        const list = el("ul", { class: "rooms", "aria-label": "Open rooms" }), none = el("p", { class: "none", role: "status" }, "Looking for rooms"), rows = new Map<string, { li: HTMLElement; text: string }>();
+        const row = (r: OpenRoom) => el("li", {}, el("button", { class: "room", type: "button", disabled: r.players >= 8, onclick: () => void this.joining(r.code, true) }, el("img", { src: `/maps/${r.map}.jpg`, alt: "", width: 400, height: 250 }), el("strong", {}, `${r.name}'s room`), el("span", {}, MAPS[r.map]![0]), el("b", {}, r.players >= 8 ? "Full" : `${r.players}/8`)));
+        const look = async () => {
+            const rooms = await this.act.rooms(); if (!list.isConnected) return;
+            none.textContent = rooms ? "No open rooms right now" : "Couldn't load the rooms"; none.hidden = !!rooms?.length; if (!rooms) return;
+            // A row that didn't change stays as it is, so it keeps the focus
+            for (const [code, old] of rows) if (!rooms.some((r) => r.code === code)) { old.li.remove(); rows.delete(code); }
+            for (const r of rooms) { const text = JSON.stringify(r), old = rows.get(r.code); if (old?.text === text) continue; const li = row(r), held = old?.li.contains(document.activeElement); if (old) old.li.replaceWith(li); else list.append(li); if (held) li.querySelector("button")!.focus(); rows.set(r.code, { li, text }); }
+        };
+        const timer = setInterval(() => { if (list.isConnected) void look(); else clearInterval(timer); }, 4000); setTimeout(() => void look());
+        return el("div", { class: "open-rooms" }, list, none);
+    }
+    async joining(code: string, picked = false) {
         const fill = el("i"); this.show(this.mark0(), this.card("Joining", null, false, el("div", { class: "bar busy" }, fill)));
         const timer = setInterval(() => { fill.style.width = `${Math.max(8, this.act.progress() * 100)}%`; }, 100);
-        const why = await this.act.join(code); clearInterval(timer);
-        if (why) this.joinCard(code, why); else this.act.play();
+        const why = await this.act.join(code, picked); clearInterval(timer);
+        if (why) this.joinCard(picked ? "" : code, why); else this.act.play();
     }
-    private help(back = () => this.home()) { this.show(...(this.mode === "pause" ? [] : [this.mark0()]), this.card("How to Play", back, true, el("ul", { class: "keys" }, ...KEYS.map(([k, t]) => el("li", {}, t, el("span", {}, ...k.map((x) => el("kbd", {}, x)))))))); }
+    private help(back = () => this.home()) { this.show(...(this.mode === "pause" ? [] : [this.mark0()]), this.card("How to Play", back, true, el("ul", { class: "keys" }, ...(this.act.touch() ? TOUCHES : KEYS).map(([k, t]) => el("li", {}, t, el("span", {}, ...k.map((x) => el("kbd", {}, x)))))))); }
     private settings(back = () => this.home()) {
         const slide = (label: string, key: "sensitivity" | "fov" | "music" | "effects" | "shake", lo: number, hi: number, step: number, say: (v: number) => string) => {
             const out = el("output", {}, say(saved[key])), input = el("input", { type: "range", min: lo, max: hi, step, value: saved[key] }); input.value = String(saved[key]);
@@ -96,12 +135,12 @@ export class Ui implements Words {
         };
         const part = (v: number) => `${Math.round(v * 100)}%`, calm = el("input", { type: "checkbox", checked: saved.calm }), q = el("select", { class: "field" }, ...(["low", "medium", "high"] as const).map((x) => el("option", { value: x, selected: x === saved.quality }, x[0]!.toUpperCase() + x.slice(1))));
         calm.addEventListener("change", () => { saved.calm = calm.checked; save(); this.act.settings(); });
-        q.addEventListener("change", () => { saved.quality = q.value as typeof saved.quality; save(); this.act.settings(); });
-        this.show(...(this.mode === "pause" ? [] : [this.mark0()]), this.card("Settings", back, false, el("div", { class: "settings" }, slide("Mouse speed", "sensitivity", 0.1, 3, 0.05, (v) => `${v.toFixed(2)}×`), slide("Field of view", "fov", 60, 110, 1, (v) => `${v}°`), slide("Music", "music", 0, 1, 0.01, part), slide("Effects", "effects", 0, 1, 0.01, part), slide("Camera shake", "shake", 0, 1, 0.05, part), el("label", {}, "Reduce flashing", calm), el("label", {}, "Graphics", q))));
+        q.addEventListener("change", () => { saved.quality = q.value as typeof saved.quality; saved.auto = false; save(); this.act.settings(); });
+        this.show(...(this.mode === "pause" ? [] : [this.mark0()]), this.card("Settings", back, false, el("div", { class: "settings" }, slide(this.act.touch() ? "Look speed" : "Mouse speed", "sensitivity", 0.1, 3, 0.05, (v) => `${v.toFixed(2)}×`), slide("Field of view", "fov", 60, 110, 1, (v) => `${v}°`), slide("Music", "music", 0, 1, 0.01, part), slide("Effects", "effects", 0, 1, 0.01, part), slide("Camera shake", "shake", 0, 1, 0.05, part), el("label", {}, "Reduce flashing", calm), el("label", {}, "Graphics", q))));
     }
     pause() {
         this.mode = "pause"; const back = () => this.pause();
-        this.show(this.card("Paused", null, false, el("div", { class: "stack" }, el("button", { class: "btn main", autofocus: true, onclick: () => this.act.play() }, "Resume"), ...(this.room ? [el("button", { class: "btn", onclick: () => this.invite("Invite", back) }, "Invite")] : []), el("button", { class: "btn", onclick: () => this.help(back) }, "How to Play"), el("button", { class: "btn", onclick: () => this.settings(back) }, "Settings"), el("button", { class: "btn", onclick: () => this.act.leave() }, "Return to Menu"))));
+        this.show(this.card("Paused", null, false, el("div", { class: "stack pause" }, el("button", { class: "btn main", autofocus: true, onclick: () => this.act.play() }, "Resume"), ...(this.room ? [el("button", { class: "btn", onclick: () => this.invite("Invite", back) }, "Invite")] : []), ...(this.act.touch() ? [el("button", { class: "btn", onclick: () => this.act.respawn(false) }, "Respawn"), el("button", { class: "btn", onclick: () => this.act.respawn(true) }, "Rebuild the Island")] : []), el("button", { class: "btn", onclick: () => this.help(back) }, "How to Play"), el("button", { class: "btn", onclick: () => this.settings(back) }, "Settings"), el("button", { class: "btn", onclick: () => this.act.leave() }, "Return to Menu"))));
     }
     lost(code: string, why: string) {
         this.mode = "menu"; this.tagBox.hidden = true;
@@ -118,7 +157,7 @@ export class Ui implements Words {
     charge(part: number, jump: boolean) { this.chargeBox.hidden = part <= 0.02; if (part > 0.02) { (this.chargeBox.firstElementChild as HTMLElement).style.width = `${part * 100}%`; this.chargeBox.classList.toggle("jump", jump); this.chargeBox.classList.toggle("full", part >= 1); } }
     private line(ko: boolean, ...kids: Child[]) { const li = el("li", { class: ko ? "ko" : "" }, ...kids); this.feedList.append(li); while (this.feedList.children.length > 5) this.feedList.firstElementChild!.remove(); setTimeout(() => { li.classList.add("gone"); setTimeout(() => li.remove(), 320); }, 4000); }
     feed(by: string, victim: string, ko: boolean) { this.line(ko, by, el("em", {}, ko ? "OBLITERATED" : "BONKED"), victim); }
-    reset(by: string) { this.line(false, `${by} rebuilt the city`); }
+    reset(by: string) { this.line(false, `${by} rebuilt the island`); }
     mark(ko: boolean) { const m = this.markBox; m.classList.remove("hit", "ko"); void (m as unknown as HTMLElement).getBoundingClientRect(); m.classList.add("hit"); if (ko) m.classList.add("ko"); }
     flash() { if (saved.calm) return; this.flashBox.animate([{ opacity: 0.5 }, { opacity: 0 }], { duration: 250, easing: "ease-out" }); }
     bonk(ko: boolean, at: THREE.Vector3) { if (this.floating.length > 7) this.floating.shift()!.e.remove(); const e = el("b", { class: ko ? "ko" : "" }, ko ? "OBLITERATED" : "BONK!"); this.words.append(e); this.floating.push({ e, at: at.clone(), born: performance.now(), tilt: (Math.random() - 0.5) * 16 }); }

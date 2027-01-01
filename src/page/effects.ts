@@ -4,6 +4,7 @@ import type { Duck } from "../match/duck.js";
 import { hooks } from "../match/hooks.js";
 import { RAGDOLL, WATER_Y } from "../match/tuning.js";
 import { lookOf } from "./art/buildings.js";
+import { bedAt } from "./art/land.js";
 import type { Audio } from "./audio.js";
 import type { Feel } from "./feel.js";
 import { Bit, Debris, Look, Particles, Ribbons, rnd } from "./particles.js";
@@ -37,7 +38,7 @@ export class Effects {
     }
     /** Dust that rolls out along the ground. */
     private roll(at: At, wide: number, n: number, speed: number, size: number, life: number) {
-        for (let i = 0; i < n * Math.min(1, this.budget + 0.25); i++) { const a = rnd() * 6.283, s = speed * (0.5 + rnd() * 0.8); this.dust.add({ at: this.a.set(at.x + Math.sin(a) * wide * (0.4 + rnd() * 0.6), 0.5 + rnd() * size * 0.3, at.z + Math.cos(a) * wide * (0.4 + rnd() * 0.6)), v: this.v.set(Math.sin(a) * s, 0.5 + rnd() * 1.6, Math.cos(a) * s), color: pick(DUST), size: size * (0.6 + rnd() * 0.9), grow: 1.5, life: life * (0.6 + rnd() * 0.7), drag: 1.9, fall: -0.15, alpha: 0.8 }, rnd() * 0.12); }
+        for (let i = 0; i < n * Math.min(1, this.budget + 0.25); i++) { const a = rnd() * 6.283, s = speed * (0.5 + rnd() * 0.8); this.dust.add({ at: this.a.set(at.x + Math.sin(a) * wide * (0.4 + rnd() * 0.6), Math.max(0, bedAt(at.x, at.z)) + 0.5 + rnd() * size * 0.3, at.z + Math.cos(a) * wide * (0.4 + rnd() * 0.6)), v: this.v.set(Math.sin(a) * s, 0.5 + rnd() * 1.6, Math.cos(a) * s), color: pick(DUST), size: size * (0.6 + rnd() * 0.9), grow: 1.5, life: life * (0.6 + rnd() * 0.7), drag: 1.9, fall: -0.15, alpha: 0.8 }, rnd() * 0.12); }
     }
     private glitter(at: At, wide: number, n: number, life = 1.6, colors: readonly THREE.Color[] = [C("#ffffff"), C("#c8f0ff")]) { for (let i = 0; i < n * this.budget; i++) this.stars.add({ at: this.a.set(at.x + (rnd() - 0.5) * wide * 2, at.y + (rnd() - 0.5) * wide * 1.6, at.z + (rnd() - 0.5) * wide * 2), v: this.v.set((rnd() - 0.5) * 5, rnd() * 3, (rnd() - 0.5) * 5), color: pick(colors), size: 0.25 + rnd() * 0.5, grow: 0, life: life * (0.5 + rnd() * 0.8), drag: 0.6, fall: 7, alpha: 1 }, rnd() * 0.25); }
     private drip(at: At, n: number, speed: number, size: number, up: number) { for (let i = 0; i < n; i++) { const a = rnd() * 6.283, s = speed * rnd(); this.drops.add({ at: this.a.set(at.x + Math.sin(a) * 0.5, at.y, at.z + Math.cos(a) * 0.5), v: this.v.set(Math.sin(a) * s, up * (0.4 + rnd() * 0.7), Math.cos(a) * s), color: pick(WATER), size: size * (0.5 + rnd()), grow: -0.2, life: 0.7 + rnd() * 0.6, drag: 0.5, fall: 20, alpha: 0.9 }); } }
@@ -95,6 +96,7 @@ export class Effects {
             this.roll(at, wide, 80, 15 + speed * 0.25, 4.8, 3.2); this.puff({ x: at.x, y: Math.max(2, at.y), z: at.z }, 40, wide, 9, 4.4, 2.8, 1.2);
             this.bits(glassy ? Bit.Shard : style === Style.Tile ? Bit.Tile : Bit.Splinter, Math.round(190 * b), at, wide, { x: 0, y: 1, z: 0 }, 17, 0.5, glassy ? GLASS : [look.wall, ...WHITE]); this.bits(Bit.Brick, Math.round(150 * b), at, wide, { x: 0, y: 1, z: 0 }, 16, 0.5, [look.wall, ...WHITE]); this.bits(Bit.Paper, Math.round(60 * b), at, wide, { x: 0, y: 1, z: 0 }, 14, 0.3, [WHITE[0]!]); if (glassy) this.glitter(at, wide, 60, 2);
         };
+        h.splat = (at) => { audio.play("land", { at, volume: 0.5, rate: 1.5 }); this.puff(at, 16, 0.5, 6, 0.55, 0.7, 0.6, WHITE); this.bits(Bit.Brick, Math.round(14 * this.budget), at, 0.5, { x: 0, y: 1, z: 0 }, 6, 0.2, WHITE); };
         h.splash = (at, mine) => { audio.play("splash", mine ? {} : { at }); this.drip(at, 60, 7, 0.3, 11); this.puff({ x: at.x, y: at.y + 0.3, z: at.z }, 10, 1, 4, 1.3, 0.8, 0.6, [C("#ffffff"), C("#e0faff")]); this.bubble({ x: at.x, y: Math.min(at.y, WATER_Y) - 1.2, z: at.z }, 46, 1.3, 5); if (mine) feel.hit(0.25); };
         h.struck = (at, speed, mine, npc) => {
             if (npc) audio.play("npc_hit", { at }); if (speed < 4) return;

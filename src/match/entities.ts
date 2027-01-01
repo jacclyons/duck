@@ -1,6 +1,7 @@
 import { defineEntity, Physics3D, Vec3 } from "@purrnet/cheetah";
 import { Chunk } from "./building.js";
 import { Duck } from "./duck.js";
+import { Deck, Land } from "./land.js";
 import { Prop } from "./prop.js";
 import { Section } from "./section.js";
 
@@ -34,7 +35,18 @@ export const GroundE = defineEntity({
     body: new Physics3D.Body({ type: "static", layer: 1 }),
     box: new Physics3D.BoxCollider({ size: new Vec3(10, 2, 10), friction: 0.6 }),
 });
-/** The island and the slope around it, so that the shore is round. Hills and drums use it too. */
+/** An island, or a terrace of a mountain. */
+export const LandE = defineEntity({
+    land: Land,
+    body: new Physics3D.Body({ type: "static", layer: 1 }),
+    hull: new Physics3D.HullCollider({ friction: 0.6 }),
+});
+export const DeckE = defineEntity({
+    deck: Deck,
+    body: new Physics3D.Body({ type: "static", layer: 1 }),
+    box: new Physics3D.BoxCollider({ size: new Vec3(5, 0.3, 4), friction: 0.6 }),
+});
+/** Small hills, drums and ice. */
 export const IslandE = defineEntity({
     body: new Physics3D.Body({ type: "static", layer: 1 }),
     hull: new Physics3D.HullCollider({ friction: 0.6 }),

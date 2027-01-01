@@ -6,6 +6,7 @@ export const enum Kind {
     Hydrant, Streetlight, Tree, Palm, AirCon, WaterTank, Solar, Dish, Planter, Desk, Sofa, Shelf, Lamp, Television,
     Barrel, Lounger, Surfboard, GiantDuck, TrackBeam, TrackPillar, Sign, Awning, Hedge, Cart, Turbine, Books,
     PicnicTable, Cooler, RubberRing, Sandcastle, Melon, Donut, Piano, Bathtub, Fridge, Bus, Dumpster, Boat, ShopCart, Gnome, Bike, Toilet,
+    Pine, Snowman, Snowball, Sled, Gift, Tiki, Chest,
     Count,
 }
 
@@ -68,6 +69,13 @@ export class Kinds extends Simulated {
             case Kind.Gnome: return new Vec3(0.55, 1.2, 0.55);
             case Kind.Bike: return new Vec3(0.5, 1.15, 1.8);
             case Kind.Toilet: return new Vec3(0.6, 1.05, 0.85);
+            case Kind.Pine: return new Vec3(1.1, 6.6, 1.1);
+            case Kind.Snowman: return new Vec3(1.2, 2.1, 1.2);
+            case Kind.Snowball: return new Vec3(1.3, 1.3, 1.3);
+            case Kind.Sled: return new Vec3(0.9, 0.55, 1.9);
+            case Kind.Gift: return new Vec3(1, 1, 1);
+            case Kind.Tiki: return new Vec3(1, 2.6, 1);
+            case Kind.Chest: return new Vec3(1.5, 1.1, 1);
             default: return new Vec3(1, 0.7, 0.8);
         }
     }
@@ -80,12 +88,12 @@ export class Kinds extends Simulated {
             case Kind.Trash: case Kind.Surfboard: case Kind.Umbrella: case Kind.Awning: case Kind.Sign:
             case Kind.ShopCart: case Kind.Bike: case Kind.Cooler: return 0.9;
             case Kind.Vending: case Kind.AirCon: case Kind.Sofa: case Kind.Shelf:
-            case Kind.Bathtub: case Kind.Fridge: return 3;
+            case Kind.Bathtub: case Kind.Fridge: case Kind.Tiki: case Kind.Chest: return 3;
             case Kind.Car: case Kind.Piano: return 6;
-            case Kind.WaterTank: case Kind.Tree: case Kind.Palm: case Kind.Streetlight: case Kind.Cart: case Kind.Dumpster: return 4;
+            case Kind.WaterTank: case Kind.Tree: case Kind.Palm: case Kind.Pine: case Kind.Streetlight: case Kind.Cart: case Kind.Dumpster: return 4;
             case Kind.GiantDuck: case Kind.TrackBeam: case Kind.TrackPillar: case Kind.Turbine: case Kind.Bus: return 8;
             case Kind.Scooter: case Kind.Planter: case Kind.Desk: case Kind.Solar: case Kind.Hedge:
-            case Kind.PicnicTable: case Kind.Donut: case Kind.Boat: return 2;
+            case Kind.PicnicTable: case Kind.Donut: case Kind.Boat: case Kind.Snowman: return 2;
             default: return 1.4;
         }
     }

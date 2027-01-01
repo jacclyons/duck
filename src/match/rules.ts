@@ -1,10 +1,13 @@
-import { Events, Match, on, Physics3D, Simulated, Vec3, View, type i32 } from "@purrnet/cheetah";
+import { command, Events, Match, on, Physics3D, simulate, Simulated, Vec3, View, type i32, type Sender } from "@purrnet/cheetah";
 import { Building } from "./building.js";
 import { City } from "./city.js";
 import { Duck } from "./duck.js";
-import { DuckE, PropE, BallE, SectionE } from "./entities.js";
+import { BallE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, SectionE } from "./entities.js";
 import { hooks } from "./hooks.js";
-import { GRAVITY, NPCS } from "./tuning.js";
+import { Keys } from "./keys.js";
+import { Land, MapId } from "./land.js";
+import { Peak } from "./peak.js";
+import { GRAVITY, NPCS, SEABED } from "./tuning.js";
 
 /** The rules of the whole match: who is in it, resets, and what scares the city's ducks. */
 export class Rules extends Simulated {
@@ -14,17 +17,69 @@ export class Rules extends Simulated {
     static scaredBy: i32 = 0;
     /** When each pair of players last had a hit counted, by attacker * 8 + victim. */
     static pairs: i32[] = [];
+    /** The tick to build a map at, or 0. */
+    static buildAt: i32 = 0;
+    /** Anyone may join from the list of rooms. The match knows, so that whoever is left in the room can keep it there. */
+    static listed = false;
 
     @on(Events.Started) static start() {
         Physics3D.gravity = new Vec3(0, -GRAVITY, 0);
         Physics3D.hitSpeed = 2;
         for (let i: i32 = 0; i < 64; i++) Rules.pairs.push(-1000);
-        City.build();
+        Rules.build();
         for (let i: i32 = 0; i < NPCS; i++) {
             const id = Rules.nextId;
             Rules.nextId += 1;
             DuckE.spawn({ position: Rules.npcSpot(id), duck: { id: id, npc: true, seat: (i * 5 + 1) % 8, flock: i % 5, think: i * 11 } });
         }
+    }
+
+    /** Changes the map, which only somebody who is alone in the match may do. What was there goes first, and the new one is built a tick later. */
+    @command static choose(map: i32, sender?: Sender) {
+        if (map < 0 || map >= MapId.Count || map === Land.now || Rules.buildAt > 0 || Duck.ofPlayer(sender!) === null) return;
+        let players: i32 = 0;
+        for (const d of Duck.findAll()) if (!d.npc) players += 1;
+        if (players > 1) return;
+        for (const d of Duck.findAll()) { d.letGo(false); d.aim = null; d.holder = 0; }
+        for (const e of SectionE.findAll()) { e.body.enabled = false; e.section.destroy(); }
+        for (const e of ChunkE.findAll()) { e.body.enabled = false; e.chunk.destroy(); }
+        for (const b of Building.findAll()) b.destroy();
+        for (const e of PropE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
+        for (const e of BallE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
+        for (const e of LandE.findAll()) { e.body.enabled = false; e.land.destroy(); }
+        for (const e of DeckE.findAll()) { e.body.enabled = false; e.deck.destroy(); }
+        for (const e of GroundE.findAll()) { e.body.enabled = false; e.destroy(); }
+        for (const e of IslandE.findAll()) { e.body.enabled = false; e.destroy(); }
+        Land.now = map;
+        Rules.scareTick = 0;
+        Rules.buildAt = Match.tick + 1;
+    }
+
+    /** Puts the room in the list, before anyone else is in it. */
+    @command static list(sender?: Sender) {
+        if (Duck.ofPlayer(sender!) === null) return;
+        let players: i32 = 0;
+        for (const d of Duck.findAll()) if (!d.npc) players += 1;
+        if (players === 1) Rules.listed = true;
+    }
+
+    @simulate static change() {
+        if (Rules.buildAt === 0 || Match.tick < Rules.buildAt) return;
+        Rules.buildAt = 0;
+        Rules.build();
+        for (const d of Duck.findAll()) d.respawning = true;
+    }
+
+    /** Builds the map, the same one every time. */
+    static build() {
+        City.begin();
+        Land.cones = [];
+        Land.ice = Vec3.zero;
+        GroundE.spawn({ position: new Vec3(0, SEABED - 1, 0), box: { size: new Vec3(6000, 2, 6000) } });
+        if (Land.now === MapId.Keys) Keys.build();
+        else if (Land.now === MapId.Peak) Peak.build();
+        else City.build();
+        City.taken = [];
     }
 
     @on(Events.PlayerJoined) static join(e: Events.PlayerJoined) {
@@ -49,13 +104,27 @@ export class Rules extends Simulated {
         }
     }
 
-    /** Where a player starts. The first is at (0, 2, 18), and the others stand beside them. */
+    /** Where a player starts. The first is in the middle, and the others stand beside them. */
     static seatSpot(seat: i32): Vec3 {
         const step: i32 = Math.floor((seat + 1) / 2);
-        return new Vec3((seat % 2 === 0 ? 1 : -1) * step * 2.4, 2, 18);
+        return new Vec3((seat % 2 === 0 ? 1 : -1) * step * 2.4, 2, Land.now === MapId.Peak ? 134 : Land.now === MapId.Keys ? 20 : 18);
     }
 
     static flockHome(flock: i32): Vec3 {
+        if (Land.now === MapId.Keys) {
+            if (flock === 0) return new Vec3(0, 1.2, 9);
+            if (flock === 1) return new Vec3(-122, 1.2, -22);
+            if (flock === 2) return new Vec3(-78, 1.2, 92);
+            if (flock === 3) return new Vec3(74, 1.2, 94);
+            return new Vec3(106, 1.2, -16);
+        }
+        if (Land.now === MapId.Peak) {
+            if (flock === 0) return new Vec3(0, 1.2, 92); // on the ice
+            if (flock === 1) return new Vec3(-58, 1.2, 96);
+            if (flock === 2) return new Vec3(58, 1.2, 96);
+            if (flock === 3) return new Vec3(0, 11.6, 24);
+            return new Vec3(108, 1.2, 50);
+        }
         if (flock === 0) return new Vec3(-72, 1.2, 66);
         if (flock === 1) return new Vec3(-94, 1.2, 44);
         if (flock === 2) return new Vec3(-52, 1.2, 84);
@@ -66,7 +135,8 @@ export class Rules extends Simulated {
     static npcSpot(id: i32): Vec3 {
         const home = Rules.flockHome((id - 1) % 5), a = id * 2.4;
         const r = 9 + (id % 4) * 2.2;
-        return home.add(new Vec3(Math.sin(a) * r, 0.1, Math.cos(a) * r));
+        const x = home.x + Math.sin(a) * r, z = home.z + Math.cos(a) * r;
+        return new Vec3(x, Land.heightAt(x, z) + 1.3, z);
     }
 
     static scare(at: Vec3, by: i32) {

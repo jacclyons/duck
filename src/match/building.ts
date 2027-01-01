@@ -63,7 +63,7 @@ export class Building extends Simulated {
         const r = 2.5 + speed * 0.04;
         let any = false;
         for (let y: i32 = 0; y < this.ny; y++) {
-            if (Math.abs((y + 0.5) * STOREY - at.y) > r + STOREY) continue;
+            if (Math.abs(this.position.y + (y + 0.5) * STOREY - at.y) > r + STOREY) continue;
             for (let z: i32 = 0; z < this.nz; z++) for (let x: i32 = 0; x < this.nx; x++) {
                 if (this.centerOf(x, y, z).distance(at) > r + 1) continue;
                 const i = this.index(x, y, z);
@@ -86,7 +86,7 @@ export class Building extends Simulated {
         let best: f32 = 10000;
         let sum = Vec3.zero;
         for (let y: i32 = 0; y < this.ny; y++) {
-            if (Math.abs((y + 0.5) * STOREY - at.y) > r + 3 + STOREY) continue;
+            if (Math.abs(this.position.y + (y + 0.5) * STOREY - at.y) > r + 3 + STOREY) continue;
             for (let z: i32 = 0; z < this.nz; z++) for (let x: i32 = 0; x < this.nx; x++) {
                 const i = this.index(x, y, z);
                 if (this.isBroken(i)) continue;
@@ -142,7 +142,7 @@ export class Building extends Simulated {
     private spill(at: Vec3, r: f32, by: PlayerID) {
         let left: i32 = 5;
         for (let y: i32 = 0; y < this.ny && left > 0; y++) {
-            if (Math.abs((y + 0.5) * STOREY - at.y) > r) continue;
+            if (Math.abs(this.position.y + (y + 0.5) * STOREY - at.y) > r) continue;
             for (let z: i32 = 0; z < this.nz && left > 0; z++) for (let x: i32 = 0; x < this.nx && left > 0; x++) {
                 const i = this.index(x, y, z);
                 if (this.isBroken(i)) continue;

@@ -4,6 +4,7 @@ import { createServer } from "vite";
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function serve(port = 4173) {
+    process.env.VITE_PURRNET_KEY = ""; // the rooms of a test never show in the real list
     const server = await createServer({ server: { port, strictPort: true, hmr: false, watch: null }, logLevel: "error" });
     await server.listen();
     return { url: `http://localhost:${port}/`, close: () => server.close() };

@@ -1,9 +1,16 @@
 import * as THREE from "three";
 import { makeAtlas } from "./art/atlas.js";
 import type { Mats } from "./art/buildings.js";
-import { makeGround } from "./art/ground.js";
+import { MapId } from "../match/land.js";
+import { WATER_Y } from "../match/tuning.js";
+import { makeGround, setAniso } from "./art/ground.js";
+import { makeIsles } from "./art/isles.js";
 import { random } from "./art/kit.js";
-import { makeSky, SUN } from "./art/sky.js";
+import { type Cone, type Plank, setLand, shown, wind } from "./art/land.js";
+import { snowy } from "./art/panels.js";
+import { makeSky, makeWater, setSky, SUN } from "./art/sky.js";
+import { makeSnow } from "./art/snow.js";
+import { type Theme, THEMES } from "./art/themes.js";
 import { Post } from "./post.js";
 import { MURK, sea, Underwater } from "./underwater.js";
 
@@ -31,7 +38,7 @@ function crackTexture(): THREE.Texture {
     return t;
 }
 
-/** The renderer, the light, the sky and the island. */
+/** The renderer, the light, the sky and the islands. */
 export class Stage {
     readonly renderer: THREE.WebGLRenderer;
     readonly post: Post;
@@ -40,9 +47,13 @@ export class Stage {
     readonly sun = new THREE.DirectionalLight("#fff0cf", 3.5);
     readonly atlas: ReturnType<typeof makeAtlas>;
     readonly mats: Mats;
-    readonly env: THREE.Texture;
+    private env: THREE.Texture | null = null;
     private readonly sky = makeSky();
-    private readonly ground: ReturnType<typeof makeGround>;
+    /** The ground of each map that was on the screen so far. */
+    private readonly grounds = new Map<number, { group: THREE.Group; tick: ((t: number) => void) | undefined }>();
+    private readonly surf = makeWater(new THREE.CircleGeometry(1900, 96).rotateX(-Math.PI / 2), null, 0);
+    private theme: Theme = THEMES[0]!;
+    private readonly lit = { value: 0 };
     private readonly focus = new THREE.Vector3();
     private readonly haze = new THREE.Fog("#c9ecfb", 260, 1300);
     private readonly fill = new THREE.HemisphereLight("#b9dcff", "#d3dbd6", 0.78);
@@ -58,10 +69,9 @@ export class Stage {
         r.info.autoReset = false;
         this.post = new Post(r);
         const aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
-        this.env = this.sky.env(r);
-        this.scene.environment = this.env; this.scene.environmentIntensity = 0.5;
         this.scene.fog = this.haze;
-        this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.fill);
+        this.surf.mesh.position.y = WATER_Y; this.surf.mesh.renderOrder = 1;
+        this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.fill, this.surf.mesh);
         this.sun.castShadow = true; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.06; this.sun.shadow.intensity = 0.8;
         this.atlas = makeAtlas(aniso);
         const { map, bump } = this.atlas;
@@ -71,13 +81,35 @@ export class Stage {
             clear: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.03, envMapIntensity: 1.8, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }),
             crack: new THREE.MeshStandardMaterial({ map: crackTexture(), transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
         };
-        this.ground = makeGround(this.scene, this.mats.facade, aniso);
+        // In the evening some of the windows are lit
+        this.mats.glass.onBeforeCompile = (s) => {
+            s.uniforms.uLit = this.lit; s.vertexShader = "varying vec3 vRoom;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vRoom = vec3((position.xz + 300.0)/3.0, position.y/3.2);");
+            s.fragmentShader = "uniform float uLit; varying vec3 vRoom;\n" + s.fragmentShader.replace("#include <opaque_fragment>", `
+                if (uLit > 0.0) { vec3 room = floor(vRoom + 0.001); float on = fract(sin(dot(room, vec3(12.99, 78.23, 37.72)))*43758.5); outgoingLight = mix(outgoingLight, mix(vec3(1.0, 0.36, 0.05), vec3(1.0, 0.56, 0.16), fract(on*17.0))*(1.25 - 0.45*fract(vRoom.z)), step(0.55, on)*uLit); }
+            #include <opaque_fragment>`);
+        };
+        setAniso(aniso);
         this.water = new Underwater(this.scene);
         this.setQuality("medium");
         addEventListener("resize", () => this.resize());
+        addEventListener("orientationchange", () => setTimeout(() => this.resize(), 350)); // iOS says the old size until it has turned
         this.resize();
     }
-    get wind() { return this.ground.wind; }
+    readonly wind = wind;
+
+    /** Puts a map on the screen: its ground, its light, its air and its water. */
+    show(map: number, cones: readonly Cone[], planks: readonly Plank[]) {
+        const t = (this.theme = THEMES[map] ?? THEMES[0]!); shown.map = map; snowy.on = t.snow > 0;
+        setLand(cones); setSky(t); this.env?.dispose(); this.scene.environment = this.env = this.sky.env(this.renderer);
+        for (const g of this.grounds.values()) g.group.visible = false;
+        let g = this.grounds.get(map);
+        if (!g) {
+            const group = new THREE.Group(), { facade } = this.mats;
+            g = { group, tick: map === MapId.Keys ? void makeIsles(group, facade, cones, planks) : map === MapId.Peak ? void makeSnow(group, facade, cones) : makeGround(group, facade) };
+            this.grounds.set(map, g); this.scene.add(group);
+        }
+        g.group.visible = true; this.lit.value = t.lamps; this.water.grow(t); this.dive(this.under);
+    }
 
     setQuality(q: Quality) {
         this.quality = q;
@@ -88,16 +120,18 @@ export class Stage {
         this.resize(); this.post.setQuality(q !== "low", q === "high");
     }
     resize() {
-        const w = innerWidth, h = innerHeight, cap = this.quality === "low" ? 0.85 : this.quality === "medium" ? 1.3 : 2;
+        // A phone has few points and many pixels to each, so it takes more of them for a sharp picture
+        const w = innerWidth, h = innerHeight, phone = Math.min(w, h) < 600, cap = this.quality === "low" ? (phone ? 1.25 : 0.85) : this.quality === "medium" ? (phone ? 1.75 : 1.3) : phone ? 2.5 : 2;
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); this.renderer.setSize(w, h, false); this.post.resize();
         this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     }
     /** The haze and the light change at the surface. */
     private dive(under: boolean) {
-        this.under = under; [this.haze.near, this.haze.far] = under ? MURK : [260, 1300]; if (!under) this.haze.color.set("#c9ecfb");
+        const t = this.theme, dim = Math.min(1, t.power / 3.5); this.under = under; [this.haze.near, this.haze.far] = under ? MURK : [t.near, t.end]; if (!under) this.haze.color.set(t.haze);
         this.camera.far = under ? MURK[1] + 20 : FAR; this.camera.updateProjectionMatrix(); // the city behind the haze isn't drawn
-        this.sun.color.set(under ? "#c8fff2" : "#fff0cf"); this.sun.intensity = under ? 2.5 : 3.5; this.scene.environmentIntensity = under ? 0.3 : 0.5;
-        this.fill.color.set(under ? "#7fe0f2" : "#b9dcff"); this.fill.groundColor.set(under ? "#4f9fb8" : "#d3dbd6"); this.fill.intensity = under ? 1.15 : 0.78;
+        this.sun.color.set(under ? "#c8fff2" : t.light); this.sun.intensity = under ? 2.5 * dim : t.power; this.scene.environmentIntensity = under ? 0.3 : t.env;
+        this.fill.color.set(under ? "#7fe0f2" : t.above); this.fill.groundColor.set(under ? "#4f9fb8" : t.below); this.fill.intensity = under ? 1.15 * dim : t.fill;
+        this.sun.shadow.intensity = under && t.sun.y < 0.5 ? 0.3 : 0.8; // long evening shadows would be stripes on the seabed
     }
     render() { this.post.render(this.scene, this.camera); }
     /** Draws everything once, hidden things and shadows too, so that no shader is built in the middle of play. */
@@ -112,7 +146,7 @@ export class Stage {
     }
     /** Moves the shadows with the view, in whole texels so that their edges don't crawl. */
     frame(t: number, eye: THREE.Vector3, look: THREE.Vector3) {
-        const under = this.water.tick(t, eye); this.sky.tick(t, under ? sea.color.value : null); this.ground.tick(t, eye); this.post.under(under, t);
+        const under = this.water.tick(t, eye); this.sky.tick(t, under ? sea.color.value : null); this.surf.tick(t); this.surf.mesh.position.set(eye.x, WATER_Y, eye.z); wind.value = t; this.grounds.get(shown.map)?.tick?.(t); this.post.under(under, t);
         if (under !== this.under) this.dive(under);
         if (under) this.haze.color.copy(sea.color.value);
         const f = this.focus.copy(look).setY(0); if (f.lengthSq() > 0) f.normalize(); f.multiplyScalar(this.reach * 0.55).add(eye); f.y = Math.min(eye.y * 0.5, 30);

@@ -2,14 +2,16 @@ import "./match/entities.js"; // first: the classes name each other, and these d
 import * as THREE from "three";
 import { Session } from "@purrnet/cheetah";
 import { Simulation } from "@purrnet/three";
-import { game } from "./game/game.js";
-import "./match/rules.js";
+import { game, RulesStatics } from "./game/game.js";
 import { Duck } from "./match/duck.js";
+import { DeckE } from "./match/entities.js";
 import { Kind } from "./match/kinds.js";
+import { Ground, Land, MapId } from "./match/land.js";
 import { Prop } from "./match/prop.js";
+import { Rules } from "./match/rules.js";
 import { Section } from "./match/section.js";
 import { AIR_JUMP_TICKS, CHARGE_TICKS, HELD, RAGDOLL, RESET_TICKS, WALKING } from "./match/tuning.js";
-import { bedAt } from "./page/art/ground.js";
+import { bedAt, shown } from "./page/art/land.js";
 import { Audio } from "./page/audio.js";
 import { CityView } from "./page/city.js";
 import { DuckView, loadDuck } from "./page/ducks.js";
@@ -19,9 +21,11 @@ import { Life } from "./page/life.js";
 import { PlayerInput } from "./page/input.js";
 import { Patches } from "./page/post.js";
 import { PropView } from "./page/props.js";
+import { listing, RoomList, wantsListing, type OpenRoom } from "./page/rooms.js";
 import { save, saved } from "./page/settings.js";
 import { Stage } from "./page/stage.js";
 import type { Loose } from "./page/telekinesis.js";
+import { installed, TouchControls } from "./page/touch.js";
 import { portrait, Ui } from "./page/ui.js";
 
 const NAMES = ["Waddles", "Puddles", "Biscuit", "Nugget", "Pickle", "Gravy", "Sir Honks", "Noodle", "Crouton", "Beans", "Mildred", "Gary", "Peaches", "Tater", "Flapjack", "Doris", "Kevin", "Mustard", "Big Tony", "Pudding"];
@@ -43,39 +47,76 @@ const [sim, duckShape] = await Promise.all([
 ]);
 loaded(0.75); await breathe();
 
-const input = new PlayerInput(canvas), audio = new Audio(), feel = new Feel();
+const input = new PlayerInput(canvas), audio = new Audio(), feel = new Feel(), touch = new TouchControls(input, () => audio.start());
 const all = (): readonly Duck[] => sim.entities(Duck), mine = () => all().find((d) => d.isOwner && !d.npc);
 const nameOf = (d: Duck): string => (d.npc ? NAMES[d.id % NAMES.length]! : d.tag);
 const city = new CityView(actors, stage.mats), ducks = new DuckView(actors, duckShape, stage.atlas.map, stage.atlas.bump), props = new PropView(actors, duckShape, stage.atlas.map, stage.atlas.bump, stage.wind), life = new Life(scene, stage.mats.facade), patches = new Patches(scene), DOWN = new THREE.Vector3(0, -1, 0);
 
 // The menu, and rooms
-let room = "", lastRoom = "", leaving = false, crowd = 0;
+let room = "", lastRoom = "", leaving = false, crowd = 0, askedAt = -1000;
+/** True while the map is this player's to pick: alone, and in a new room until it has the map. A room is always a new match, so it needs the map again. */
+let own = !params.has("join");
 const WHY: Record<string, string> = { full: "That game is full. It holds eight ducks.", "wrong-build": "Your copy of DUCK! is different from your friend's. Reload both pages, then try again.", "timed-out": "The game didn't answer. Check your connection and try again.", failed: "No game has that code. Check it and try again.", ended: "That game has ended.", closed: "That game isn't taking new players." };
 const rename = () => { const d = mine(); if (d && d.tag !== saved.name) d.rename(saved.name); };
+/** The map this player picked. */
+let picked = testing ? Number(params.get("map") ?? 0) : -1; // tests pick one without the menu
+const wanted = (): number => (picked < 0 ? saved.map : picked);
+/** Puts the match's map on the screen, and asks the match for the one the player picked. False while there is nothing right to draw. */
+function mapReady(): boolean {
+    const lands = sim.entities(Land), now = lands[0]?.map; if (now === undefined) return false;
+    if (now !== wanted() && own) { if (performance.now() - askedAt > 250 && mine()) { askedAt = performance.now(); Rules.choose(wanted()); } return false; }
+    if (now !== shown.map) {
+        const planks = sim.entities(DeckE).map(({ deck: d, box }) => ({ at: new THREE.Vector3(d.position.x, d.position.y, d.position.z), turn: new THREE.Quaternion(d.rotation.x, d.rotation.y, d.rotation.z, d.rotation.w), wide: box.size.x, long: box.size.z }));
+        stage.show(now, lands.filter((l) => l.look !== Ground.Hidden).map((l) => ({ x: l.position.x, z: l.position.z, top: l.top, high: l.high, foot: l.foot, low: l.low })), planks);
+        city.clear(); life.show(now); canvas.dataset.map = String(now);
+    }
+    return true;
+}
+/** Waits until the match has the picked map, but never for long. */
+async function settle() { for (let i = 0; i < 200 && sim.entities(Land)[0]?.map !== wanted(); i++) await new Promise((r) => setTimeout(r, 20)); }
+/** Says in the match that this room is for everyone. Only somebody who is alone in it can, so it comes before the code is shown. */
+async function announce() { for (let i = 0; i < 200 && !sim.single(RulesStatics)?.listed; i++) { if (i % 12 === 0 && mine()) Rules.list(); await new Promise((r) => setTimeout(r, 20)); } }
+/** Opens a room with the picked map. Nobody has its code before the map is there. */
+async function open() { own = true; const r = await Session.open(); if (r.ok) { await settle(); if (wantsListing()) await announce(); own = false; } return r; }
+async function join(code: string) { own = false; const r = await Session.join(code); if (!r.ok) own = true; return r; }
 async function play() {
-    ui.playing(); input.enabled = true; audio.start(); audio.hush("room_open"); audio.hush("leave"); audio.playMusic(true); ui.again(false);
+    playedAt = performance.now(); ui.playing(); input.enabled = true; audio.start(); audio.hush("room_open"); audio.hush("leave"); audio.playMusic(true); ui.again(false);
+    // Android gives a page the whole screen when it asks. iOS only does from the home screen
+    const turn = screen.orientation as ScreenOrientation & { lock?: (way: string) => Promise<void> };
+    if (input.touch && !installed() && turn?.lock && !document.fullscreenElement) void document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => turn.lock!("landscape")).catch(() => {});
     for (let i = 0; i < 6; i++) { if (await input.lock()) return; await new Promise((r) => setTimeout(r, 260)); if (ui.mode !== "play") return; }
     ui.again(true);
 }
 /** The relay says "failed" both for a code nobody uses and for a room without a free place. Only its sentence tells them apart. */
-function whyNot(reason: string, message: string): string {
+function whyNot(reason: string, message: string, picked: boolean): string {
+    if (picked && reason === "failed" && /^no room/i.test(message)) return "That room has closed.";
     if (reason === "failed" && /may be full/i.test(message)) return "That game is full, or it has ended. A game holds eight ducks.";
     if (reason === "failed" && !/^no room/i.test(message)) return message;
     return WHY[reason] ?? message;
 }
+const rooms = new RoomList(game.simulation!.slice(0, 32));
+/** The room, when it's this player's to keep in the list: of those who are there, the one who came first does it for all. */
+function toList(): OpenRoom | null {
+    if (!room || !sim.single(RulesStatics)?.listed) return null;
+    const players = all().filter((d) => !d.npc), there = players.filter((d) => !d.away), first = (there.length ? there : players).sort((a, b) => a.id - b.id)[0];
+    return first?.isOwner ? { code: room, name: saved.name, map: shown.map, players: players.length } : null;
+}
+if (listing) { setInterval(() => void rooms.keep(toList()), 4000); addEventListener("pagehide", () => void rooms.drop(true)); }
 const ui: Ui = new Ui({
-    async host() { const r = await Session.open(); audio.play(r.ok ? "room_open" : "problem"); if (!r.ok) { if (sim.status.state === "offline") void Session.start(); return { why: r.message }; } room = lastRoom = r.room; ui.setRoom(room, 1); return { room }; },
-    async join(code) { const r = await Session.join(code); if (!r.ok) { audio.play("problem"); if (sim.status.state === "offline") void Session.start(); return whyNot(r.reason, r.message); } room = lastRoom = r.room || code; return undefined; },
-    offline() { void play(); }, play() { void play(); },
-    leave() { leaving = true; input.release(); audio.playMusic(false); audio.play("leave"); room = ""; Session.leave(); void Session.start(); ui.setRoom("", 1); history.replaceState(null, "", location.pathname); ui.home(); setTimeout(() => { leaving = false; }, 500); },
-    rename, settings: apply, click() { audio.start(); audio.play("menu"); }, hover() { audio.play("menu"); }, progress: () => sim.status.joinProgress,
+    async host() { const r = await open(); audio.play(r.ok ? "room_open" : "problem"); if (!r.ok) { if (sim.status.state === "offline") void Session.start(); return { why: r.message }; } room = lastRoom = r.room; ui.setRoom(room, 1); if (listing) void rooms.keep(toList()); return { room }; },
+    async join(code, picked) { const r = await join(code); if (!r.ok) { audio.play("problem"); if (sim.status.state === "offline") void Session.start(); return whyNot(r.reason, r.message, picked); } room = lastRoom = r.room || code; return undefined; },
+    offline() { void settle().then(play); }, play() { void play(); },
+    leave() { leaving = true; input.release(); audio.playMusic(false); audio.play("leave"); room = ""; void rooms.drop(); Session.leave(); own = true; void Session.start(); ui.setRoom("", 1); history.replaceState(null, "", location.pathname); ui.home(); setTimeout(() => { leaving = false; }, 500); },
+    rename, settings: apply, click() { audio.start(); audio.play("menu"); }, hover() { audio.play("menu"); }, progress: () => sim.status.joinProgress, rooms: () => rooms.list(), touch: () => input.touch,
+    /** A touch screen has no R key. Held for a moment, it rebuilds the island. */
+    respawn(everyone) { void play(); setTimeout(() => input.press("KeyR"), 150); setTimeout(() => input.lift("KeyR"), everyone ? 2100 : 260); },
 });
 const effects = new Effects(scene, stage.mats.glass, feel, audio, ui, city.seedOf, (id) => { const d = all().find((x) => x.id === id); return d ? nameOf(d) : ""; }, mine);
 function apply() { input.sensitivity = saved.sensitivity; feel.baseFov = saved.fov; feel.shakeAmount = saved.shake; audio.volumes(saved.effects, saved.music); if (stage.quality !== saved.quality) stage.setQuality(saved.quality); effects.budget = saved.quality === "low" ? 0.35 : saved.quality === "medium" ? 0.75 : 1; }
 save(); apply();
 Session.onDisconnected(({ reason, message }) => {
     if (leaving || reason === "left" || !room) return;
-    const code = lastRoom; room = ""; input.release(); audio.playMusic(false); audio.play("problem"); void Session.start(); ui.setRoom("", 1);
+    const code = lastRoom; room = ""; own = true; input.release(); audio.playMusic(false); audio.play("problem"); void Session.start(); ui.setRoom("", 1);
     ui.lost(code, reason === "ended" ? WHY.ended! : message || "The game stopped answering.");
 });
 input.onLock = (locked) => { if (!locked && ui.mode === "play") { input.release(); audio.charge(-1); audio.playMusic(false); ui.pause(); } else if (locked) ui.again(false); };
@@ -84,17 +125,19 @@ input.tick = () => sim.travel.last;
 let showStats = false; input.onKey = (code) => { if (code === "KeyI" && ui.mode === "play") { showStats = !showStats; if (!showStats) ui.stats(null); } };
 
 // Each frame
+/** Where the menu looks from on each map: how far out, how high, and the height it looks at. */
+const VIEWS: Record<number, readonly [number, number, number]> = { [MapId.City]: [205, 50, 20], [MapId.Keys]: [212, 58, 4], [MapId.Peak]: [205, 52, 16] };
 const times: number[] = [], frames: number[] = [], free = { on: false, blind: false, at: new THREE.Vector3(), to: new THREE.Vector3() };
 const look = new THREE.Vector3(), spot = new THREE.Vector3(), way = new THREE.Vector3(), start = performance.now();
-let last = start, statsAt = 0;
+let last = start, statsAt = 0, paceAt = 0, playedAt = 0;
 const sizeOf = (d: Duck): number => { const h = d.hold; if (h instanceof Prop) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; if (h instanceof Section) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; return 1.35; };
 const loose = (): Loose[] => { const l: Loose[] = []; for (const p of sim.entities(Prop)) if (p.moving) l.push({ x: p.position.x, y: p.position.y, z: p.position.z, r: 1 }); for (const d of all()) if (d.state !== WALKING) l.push({ x: d.position.x, y: d.position.y, z: d.position.z, r: 1.3 }); return l; };
 function hints(me: Duck) {
-    const hold = me.hold !== null, aim = me.aim;
+    const hold = me.hold !== null, aim = me.aim, key = (k: string) => (input.touch ? "" : k);
     ui.aim(aim !== null); ui.charge(hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, !hold);
-    if (me.resetTicks > 20) { ui.hint("R", `Rebuilding the city ${Math.min(100, Math.round((me.resetTicks / RESET_TICKS) * 100))}%`); return; }
-    if (me.state === HELD) ui.hint("", "A duck is holding you"); else if (me.state === RAGDOLL && me.airTicks >= AIR_JUMP_TICKS) ui.hint("Space", "Jump"); else if (hold) ui.hint(me.charge > 0 ? "" : "Click", me.charge > 0 ? "" : "Hold to charge a throw");
-    else if (aim) ui.hint("E", aim instanceof Duck ? `Grab ${nameOf(aim)}` : "Grab"); else ui.hint("", "");
+    if (me.resetTicks > 20) { ui.hint(key("R"), `Rebuilding the island ${Math.min(100, Math.round((me.resetTicks / RESET_TICKS) * 100))}%`); return; }
+    if (me.state === HELD) ui.hint("", "A duck is holding you"); else if (me.state === RAGDOLL && me.airTicks >= AIR_JUMP_TICKS) ui.hint(key("Space"), input.touch ? "Tap Jump to get up" : "Jump"); else if (hold) ui.hint(me.charge > 0 ? "" : key("Click"), me.charge > 0 ? "" : input.touch ? "" : "Hold to charge a throw");
+    else if (aim) ui.hint(key("E"), aim instanceof Duck ? `Grab ${nameOf(aim)}` : input.touch ? "" : "Grab"); else ui.hint("", "");
 }
 function frame() {
     requestAnimationFrame(frame);
@@ -102,14 +145,18 @@ function frame() {
     sim.setInput(input.read());
     sim.frame();
     times.push(performance.now() - now); if (!testing && times.length > 240) times.shift();
+    if (!mapReady()) return; // the last picture stays until the new map is there
     const list = all(), me = list.find((d) => d.isOwner && !d.npc), playing = ui.mode !== "menu", third = input.third;
     const people = room && me ? list.reduce((n, d) => n + (d.npc ? 0 : 1), 0) : 0; if (crowd && people && people !== crowd) audio.play(people > crowd ? "player_in" : "player_out"); crowd = people;
     input.shared = list.some((d) => !d.npc && !d.isOwner);
     city.show(sim);
     for (const p of sim.entities(Prop)) if (p.kind === Kind.GiantDuck) city.solids.push({ x: p.position.x, y: p.position.y, z: p.position.z, w: p.size.x * 0.75, h: p.size.y * 0.9, d: p.size.z * 0.75 });
     if (me && playing && me.tag !== saved.name && !testing) rename();
+    document.body.classList.toggle("touch", input.touch); touch.show(me, ui.mode === "play");
+    // A phone that can't keep up gets simpler graphics, once
+    if (saved.auto && playing && saved.quality !== "low" && frames.length === 240 && now > paceAt) { paceAt = now + 5000; if (now - playedAt > 6000 && frames.reduce((a, b) => a + b, 0) / 240 > 22) { saved.quality = "low"; save(); apply(); } }
     if (me && playing && !free.on) feel.place(camera, me, third, input.yaw, input.pitch, city.solids, dt, t);
-    else if (!free.on) { const a = t * 0.03 - 0.75; camera.position.set(Math.sin(a) * 205, 50 + Math.sin(t * 0.11) * 8, Math.cos(a) * 205); camera.lookAt(0, 20, 0); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); } }
+    else if (!free.on) { const a = t * 0.03 - 0.75, [far, high, to] = VIEWS[shown.map] ?? VIEWS[0]!; camera.position.set(Math.sin(a) * far, high + Math.sin(t * 0.11) * 8, Math.cos(a) * far); camera.lookAt(0, to, 0); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); } }
     if (free.on) { camera.position.copy(free.at); camera.lookAt(free.to); if (camera.fov !== 75) { camera.fov = 75; camera.updateProjectionMatrix(); } }
     camera.updateMatrixWorld(); camera.getWorldDirection(look);
     stage.frame(t, camera.position, look); life.tick(t, camera.position);
@@ -134,13 +181,14 @@ function frame() {
 }
 
 if (testing) {
-    (await import("./page/test-hooks.js")).installTestHooks(sim, input, times);
-    Object.assign(window, { free, renderer, stage, ui, frames, feel, effects, clearView: (x: number, y: number, z: number, far: number, high: number) => { const from = new THREE.Vector3(x, y, z); let best = [x + far, high, z], most = 0; for (let a = 0; a < 6.28; a += 0.2) { const to = new THREE.Vector3(x + Math.sin(a) * far, high, z + Math.cos(a) * far), d = to.clone().sub(from), l = d.length(), o = from.clone().addScaledVector(d.normalize(), 13), c = rayTo(city.solids, o, d, l - 13, 1.5); if (c > most) { most = c; best = [to.x, to.y, to.z]; } } return best; } }); input.enabled = true; ui.playing();
+    (await import("./page/test-hooks.js")).installTestHooks(sim, input, times, (map) => { picked = map; });
+    Object.assign(window, { Session, free, renderer, stage, ui, frames, feel, effects, clearView: (x: number, y: number, z: number, far: number, high: number) => { const from = new THREE.Vector3(x, y, z); let best = [x + far, high, z], most = 0; for (let a = 0; a < 6.28; a += 0.2) { const to = new THREE.Vector3(x + Math.sin(a) * far, high, z + Math.cos(a) * far), d = to.clone().sub(from), l = d.length(), o = from.clone().addScaledVector(d.normalize(), 13), c = rayTo(city.solids, o, d, l - 13, 1.5); if (c > most) { most = c; best = [to.x, to.y, to.z]; } } return best; } }); input.enabled = true; ui.playing();
 } else {
     ui.duckPicture = portrait(duckShape);
     const code = params.get("join");
     if (code) { ui.mode = "menu"; void ui.joining(code.toUpperCase()); } else ui.home();
 }
+let waited = 0; while (!mapReady() && waited++ < 400) { sim.frame(); await new Promise((r) => setTimeout(r, 10)); } if (testing) Object.assign(window, { waited });
 city.show(sim); loaded(0.9); await breathe();
 // Every shader is ready before the first throw, so none of them stalls the game later
 await stage.warm();

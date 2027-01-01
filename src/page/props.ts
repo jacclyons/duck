@@ -6,7 +6,7 @@ import { model, TINTS } from "./art/models.js";
 import { Crowd, vinyl } from "./art/vinyl.js";
 
 /** Kinds small enough to leave out when they are far away, with the distance they go at. */
-const FAR: Record<number, number> = { [Kind.Cone]: 110, [Kind.Chair]: 130, [Kind.Books]: 70, [Kind.Lamp]: 110, [Kind.Hydrant]: 130, [Kind.Rubble]: 210, [Kind.Mailbox]: 160, [Kind.Trash]: 160, [Kind.Surfboard]: 170, [Kind.Television]: 110, [Kind.CafeTable]: 160, [Kind.Lounger]: 170, [Kind.Barrel]: 190, [Kind.Melon]: 100, [Kind.Gnome]: 120, [Kind.Cooler]: 120, [Kind.RubberRing]: 150, [Kind.Toilet]: 120, [Kind.ShopCart]: 130, [Kind.Bike]: 140, [Kind.Sandcastle]: 150 };
+const FAR: Record<number, number> = { [Kind.Snowball]: 170, [Kind.Gift]: 130, [Kind.Sled]: 150, [Kind.Chest]: 190, [Kind.Cone]: 110, [Kind.Chair]: 130, [Kind.Books]: 70, [Kind.Lamp]: 110, [Kind.Hydrant]: 130, [Kind.Rubble]: 210, [Kind.Mailbox]: 160, [Kind.Trash]: 160, [Kind.Surfboard]: 170, [Kind.Television]: 110, [Kind.CafeTable]: 160, [Kind.Lounger]: 170, [Kind.Barrel]: 190, [Kind.Melon]: 100, [Kind.Gnome]: 120, [Kind.Cooler]: 120, [Kind.RubberRing]: 150, [Kind.Toilet]: 120, [Kind.ShopCart]: 130, [Kind.Bike]: 140, [Kind.Sandcastle]: 150 };
 const WHITE = new THREE.Color("#ffffff");
 
 const SHOPS = ["BREAD", "GELATO", "NOODLES", "TOYS", "BOOKS", "POND MART", "FEATHERS", "FLOWERS", "PIZZA", "BIKES", "SURF SHOP", "TACOS", "HATS", "RECORDS", "CANDY", "THE NEST"];
@@ -43,12 +43,12 @@ export class PropView {
         const sway = leafy.material.onBeforeCompile;
         leafy.material.onBeforeCompile = (s, r) => { sway.call(leafy.material, s, r); s.uniforms.uWind = wind; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWind;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat top = max(0.0, position.y + 1.0); vec3 root = instanceMatrix[3].xyz; transformed.x += top*top*0.0045*sin(uWind*1.5 + root.x*0.1 + root.z*0.07); transformed.z += top*top*0.003*cos(uWind*1.2 + root.z*0.11);"); };
         leafy.material.customProgramCacheKey = () => "leafy"; mat.material.customProgramCacheKey = () => "vinyl";
-        const many: Record<number, number> = { [Kind.Rubble]: 420, [Kind.Tree]: 180, [Kind.Streetlight]: 120, [Kind.Cone]: 200, [Kind.Chair]: 220, [Kind.Awning]: 220, [Kind.Crate]: 240, [Kind.GiantDuck]: 4, [Kind.Bus]: 20 };
+        const many: Record<number, number> = { [Kind.Rubble]: 420, [Kind.Tree]: 180, [Kind.Pine]: 260, [Kind.Palm]: 200, [Kind.Streetlight]: 120, [Kind.Cone]: 200, [Kind.Chair]: 220, [Kind.Awning]: 220, [Kind.Crate]: 240, [Kind.GiantDuck]: 4, [Kind.Bus]: 20 };
         for (let k = 0; k < Kind.Count; k++) {
             let g: THREE.BufferGeometry;
             if (k === Kind.GiantDuck) { g = duck.clone().scale(2.75, 2.75, 2.75); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position!.count * 2).fill(0.06), 2)); }
             else g = model(k).geometry();
-            const c = new Crowd(g, k === Kind.Tree || k === Kind.Palm || k === Kind.Hedge || k === Kind.PottedPalm ? leafy : mat, many[k] ?? 180);
+            const c = new Crowd(g, k === Kind.Tree || k === Kind.Palm || k === Kind.Pine || k === Kind.Hedge || k === Kind.PottedPalm ? leafy : mat, many[k] ?? 180);
             this.crowds.push(c); scene.add(c.mesh);
             this.tints.push((TINTS[k] ?? (k === Kind.GiantDuck ? ["#FFC400"] : ["#ffffff"])).map((h) => new THREE.Color(h)));
         }
@@ -70,7 +70,7 @@ export class PropView {
             // Shadows reach into view from things just outside it
             this.ball.center.set(a.x, a.y, a.z); this.ball.radius = r + (d2 < 3600 ? size.y * 1.6 + 2 : 0);
             if (!this.frustum.intersectsSphere(this.ball)) continue;
-            const o = p.rotation, f = p.fading > 0 && kind !== Kind.WaterTank ? Math.max(0.001, 1 - p.fading / 30) : p.fading > 0 ? Math.max(0.001, 1 - p.fading / 5) : 1;
+            const o = p.rotation, f = p.fading > 0 && kind !== Kind.WaterTank && kind !== Kind.Snowball ? Math.max(0.001, 1 - p.fading / 30) : p.fading > 0 ? Math.max(0.001, 1 - p.fading / 5) : 1;
             this.q.set(o.x, o.y, o.z, o.w); this.p.set(a.x, a.y, a.z);
             if (p.moving) hold(this.p);
             const shake = p.holder ? shakeOf(p.holder) : 0;

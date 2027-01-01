@@ -5,11 +5,12 @@ import { Chunk } from "./building.js";
 import { Calc } from "./calc.js";
 import { Controls } from "./controls.js";
 import { hooks } from "./hooks.js";
+import { Land } from "./land.js";
 import { Prop } from "./prop.js";
 import { Thing } from "./thing.js";
 import {
     AIR_JUMP_TICKS, AWAY_TICKS, BREAK_KEEP, BREAK_SPEED, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
-    HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ISLAND, JUMP, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
+    HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
     LAUNCH_DECAY, LAUNCH_LANDING, PITCH_LIMIT, PIVOT_Y, RAGDOLL, RAGDOLL_BOUNCE, RAGDOLL_DRAG, RAGDOLL_SLOW, RAGDOLL_TICKS, RESET_TICKS,
     SEABED, SPRINT, SWEEP_SPEED, SWIM, SWIM_GRIP, SWIM_HOP, SWIM_SPRINT, SWIM_UP, TELEJUMP_FORWARD, TELEJUMP_MAX, TELEJUMP_MIN, TELEJUMP_UP, THIRD_Y, THIRD_Z, THROW_CONVERGES, THROW_MAX,
     THROW_MIN, WALK, WALKING, WATER_Y, WHEEL_STEP,
@@ -39,6 +40,9 @@ export class Duck extends Thing {
     swimming = false;
     /** The sideways speed its swimming gives it. */
     glide = Vec3.zero;
+    /** The sideways speed its feet give it, which on ice lasts after they stop. */
+    skate = Vec3.zero;
+    sliding = false;
     lastHit: i32 = -100;
     /** Set to send it back to its start at its next step. */
     respawning = false;
@@ -220,6 +224,10 @@ export class Duck extends Thing {
         const moving = move.lengthSq() > 0.01;
         this.sprinting = sprint && moving;
         if (moving) move = move.normalized().scale(sprint ? SPRINT : WALK);
+        // On ice the feet only change its speed bit by bit, and so does the air after a jump from there
+        this.sliding = Land.icy(this.position) && (this.grounded || this.sliding);
+        if (this.sliding) move = this.skate.add(move.sub(this.skate).scale(ICE_GRIP * Match.deltaTime));
+        this.skate = move;
         let rise = falling;
         const at = this.position;
         const big = this.bigJump(sprint, jump);
@@ -414,6 +422,7 @@ export class Duck extends Thing {
             this.pushed = false;
             this.state = WALKING;
             this.launch = Vec3.zero;
+            this.skate = Vec3.zero;
             this.swimming = false;
             this.jumpCharge = 0;
             this.fallSpeed = 0;
@@ -577,7 +586,7 @@ export class Duck extends Thing {
             this.sitting = false;
             this.pace = 5;
         }
-        const inward = new Vec3(-at.x, 0, -at.z), atSea = inward.length() > ISLAND - 22;
+        const shore = Land.inland(at), inward = new Vec3(shore.x, 0, shore.z), atSea = shore.y < 0;
         if ((Match.tick + this.id * 5) % 12 === 0 && !this.paused) {
             const wall = Physics3D.raycast(at, at.add(this.way.scale(2.6)), { ignore: this, mask: L_BUILDING | L_PROP | L_GROUND });
             if (wall !== null) {

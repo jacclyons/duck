@@ -22,6 +22,11 @@ export class CityView {
     private readonly drops: { x: number; y: number; z: number; wide: number; speed: number }[] = [];
     falling() { return this.drops; }
     seedOf = (id: number): number => this.views.get(id)?.b.seed ?? 1;
+    /** Forgets every building, for a new map counts its own from 1 again. */
+    clear() {
+        for (const v of this.views.values()) { this.scene.remove(v.group); v.dispose(); } this.views.clear();
+        for (const s of this.sections.values()) { this.scene.remove(s.view.group); s.view.dispose(); } this.sections.clear(); this.chunkCount = -1; this.solids.length = this.walls = 0;
+    }
     show(sim: Simulation) {
         this.solids.length = Math.min(this.solids.length, this.walls);
         let changed = false;

@@ -7,6 +7,7 @@ import { Duck } from "./duck.js";
 import { BallE, PropE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Kind, Kinds } from "./kinds.js";
+import { Land } from "./land.js";
 import { Thing } from "./thing.js";
 import {
     BREAK_KEEP, BREAK_SPEED, CRACK_SPEED, HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX_SPEED, HOLD_RATE, L_BUILDING, L_PROP, RUBBLE_CAP,
@@ -44,10 +45,11 @@ export class Prop extends Thing {
 
     static make(kind: i32, feet: Vec3, turn: f32, extra: boolean): Prop {
         const size = Kinds.sizeOf(kind), at = feet.add(new Vec3(0, size.y * 0.5 + 0.01, 0)), spin = Quat.euler(0, turn, 0);
-        if (kind === Kind.BeachBall) {
+        if (kind === Kind.BeachBall || kind === Kind.Snowball) {
+            const snow = kind === Kind.Snowball;
             return BallE.spawn({
-                position: at, rotation: spin, body: { mass: 0.6, asleep: true },
-                prop: { kind: kind, size: size, home: at, homeTurn: spin, extra: extra, born: Match.tick, punch: 0.85 },
+                position: at, rotation: spin, body: { mass: Kinds.massOf(kind), asleep: true }, ball: { bounce: snow ? 0.05 : 0.75 },
+                prop: { kind: kind, size: size, home: at, homeTurn: spin, extra: extra, born: Match.tick, punch: snow ? 0.95 : 0.85 },
             }).prop;
         }
         return PropE.spawn({
@@ -68,7 +70,7 @@ export class Prop extends Thing {
     static rubble(at: Vec3, speed: Vec3, style: i32, by: PlayerID) {
         const size = new Vec3(0.5 + Math.random() * 1.1, 0.35 + Math.random() * 0.6, 0.4 + Math.random() * 0.9);
         PropE.spawn({
-            position: new Vec3(at.x, Math.max(0.6, at.y), at.z),
+            position: new Vec3(at.x, Math.max(Math.max(0, Land.heightAt(at.x, at.z)) + 0.6, at.y), at.z),
             rotation: Quat.euler(Math.random() * 3, Math.random() * 3, Math.random() * 3),
             prop: {
                 kind: Kind.Rubble, style: style, size: size, home: at, extra: true, born: Match.tick, credit: by,
@@ -128,6 +130,7 @@ export class Prop extends Thing {
             this.fading = 0;
             this.pre = Vec3.zero;
             this.rooted = this.startsRooted;
+            body.enabled = true; // a burst one was out of the way
             body.gravityScale = 1;
             body.linearDamping = 0;
             body.position = this.home;
@@ -219,8 +222,16 @@ export class Prop extends Thing {
         const building = hit.entity.building;
         if (building !== null) building.smash(hit.point, v.scale(1 / speed), speed, this.punch, this.culprit());
         if (this.kind === Kind.WaterTank) this.burst(at);
+        if (this.kind === Kind.Snowball) this.splat(at);
         if (this.kind === Kind.Car) this.wreck = 2;
         return v.scale(BREAK_KEEP);
+    }
+
+    /** A snowball that hits hard falls apart. */
+    private splat(at: Vec3) {
+        if (this.fading > 0) return;
+        this.fading = 1;
+        View(() => hooks.splat(at));
     }
 
     private burst(at: Vec3) {
@@ -251,6 +262,7 @@ export class Prop extends Thing {
         }
         if (this.kind === Kind.Car && speed > 16) this.wreck = Math.max(this.wreck, speed > 30 ? 2 : 1);
         if (this.kind === Kind.WaterTank && speed > 24) this.burst(body.position);
+        if (this.kind === Kind.Snowball && speed > 20) this.splat(body.position);
         if (other instanceof Duck) {
             // A hit that knocks a duck away leaves the object slow
             if (this.holder === 0 && this.pre.dot(other.position.sub(this.position).normalized()) >= 2) {

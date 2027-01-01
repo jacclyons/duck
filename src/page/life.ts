@@ -1,19 +1,25 @@
 import * as THREE from "three";
-import { ISLAND, WATER_Y } from "../match/tuning.js";
+import { MapId } from "../match/land.js";
+import { WATER_Y } from "../match/tuning.js";
 import { Kit, random, Tile } from "./art/kit.js";
-import { HILLS, POND } from "./art/ground.js";
+import { POND } from "./art/ground.js";
+import { shoresOf } from "./art/land.js";
 import { makeWater } from "./art/sky.js";
 
-/** What moves without the match knowing: the fountain, the blimp, balloons, fish, seeds and bubbles. And the footbridge, which doesn't. */
+/** What moves without the match knowing: the city's fountain, the blimp, balloons, fish, seeds, bubbles and snow. And the city's footbridge, which doesn't. */
 export class Life {
     private readonly time = { value: 0 };
     private readonly blimp = new THREE.Group();
     private readonly balloons: { mesh: THREE.Mesh; x: number; y: number; z: number; p: number }[] = [];
     private readonly pool: ReturnType<typeof makeWater>;
     private readonly eye = { value: new THREE.Vector3() };
+    /** What only the first map has, what only the snowy one has, and what flies on the others. */
+    private readonly city = new THREE.Group(); private readonly snow = new THREE.Group(); private readonly air = new THREE.Group();
+    private readonly shoal: THREE.InstancedBufferAttribute; private readonly inPond = { value: 0 };
     constructor(scene: THREE.Scene, facade: THREE.Material) {
-        this.pool = makeWater(new THREE.CircleGeometry(4.75, 40).rotateX(-Math.PI / 2), new THREE.Vector4(0, -7, 4.75, -1), 3.4, 0.7);
-        this.pool.mesh.position.set(0, 0.42, -7); this.pool.mesh.renderOrder = 2; scene.add(this.pool.mesh);
+        scene.add(this.city, this.snow, this.air);
+        this.pool = makeWater(new THREE.CircleGeometry(4.75, 40).rotateX(-Math.PI / 2), new THREE.Vector3(0, -7, 4.75), 3.4, 0.7);
+        this.pool.mesh.position.set(0, 0.42, -7); this.pool.mesh.renderOrder = 2; this.city.add(this.pool.mesh);
 
         const k = new Kit(); k.use(Tile.Plain);
         // The fountain: a round basin, and the giant duck's stand
@@ -33,7 +39,7 @@ export class Life {
             k.color("#e9523f").bar([x, arch(a) - 0.16, POND.z + a], [x, arch(b) - 0.16, POND.z + b], 0.11, 6);
             if (i % 2 === 0) { k.color("#ff6b57").bar([x, arch(a) - 0.1, POND.z + a], [x, arch(a) + 1.05, POND.z + a], 0.06, 6); k.color("#ffbe00").at(x, arch(a) + 1.1, POND.z + a, (q) => q.ball(0.11, 8, 6)); }
         }
-        const still = new THREE.Mesh(k.geometry(), facade); still.castShadow = still.receiveShadow = true; scene.add(still);
+        const still = new THREE.Mesh(k.geometry(), facade); still.castShadow = still.receiveShadow = true; this.city.add(still);
 
         // Water jets, as drops that each follow an arc
         const drops = 12 * 46, dg = new THREE.IcosahedronGeometry(0.05, 1), phase = new Float32Array(drops * 2), r0 = random(8);
@@ -44,7 +50,7 @@ export class Life {
             float f = fract(uTime*0.95 + aJet.y), reach = mix(4.3, 2.75, f); transformed *= (1.3 - f*0.5) * vec3(1.0, 1.7, 1.0);
             transformed += vec3(sin(aJet.x)*reach, 0.5 + 7.2*f*(1.0-f), -7.0 + cos(aJet.x)*reach);`); };
         const jets = new THREE.InstancedMesh(dg, dm, drops), id = new THREE.Matrix4(); for (let i = 0; i < drops; i++) jets.setMatrixAt(i, id);
-        jets.frustumCulled = false; scene.add(jets);
+        jets.frustumCulled = false; this.city.add(jets);
 
         // The blimp
         const shiny = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.1 });
@@ -61,7 +67,7 @@ export class Life {
             const g = new Kit(); g.use(Tile.Plain);
             for (let i = 0; i < 12; i++) g.push(0, 0, 0, 0, (i / 12) * Math.PI * 2).color(h[i % 2]!).lathe([[0.9, -6.4], [2.5, -4], [4.3, -0.6], [4.5, 1.6], [3.6, 4], [1.8, 5.4], [0, 5.8]], 4, Math.PI / 6).pop();
             g.color("#c98d4e").at(0, -9, 0, (q) => q.soft(1.5, 1.2, 1.5, 0.2)); for (const x of [-0.6, 0.6]) for (const z of [-0.6, 0.6]) g.color("#ffffff").bar([x, -8.5, z], [x * 1.3, -6.3, z * 1.3], 0.04, 4);
-            const a = 0.7 + n * 1.62, d = 190 + r() * 90, mesh = new THREE.Mesh(g.geometry(), shiny); scene.add(mesh);
+            const a = 0.7 + n * 1.62, d = 190 + r() * 90, mesh = new THREE.Mesh(g.geometry(), shiny); this.air.add(mesh);
             this.balloons.push({ mesh, x: Math.sin(a) * d, y: 62 + n * 15, z: Math.cos(a) * d, p: r() * 6 });
         });
 
@@ -69,15 +75,15 @@ export class Life {
         const fg = new Kit(); fg.use(Tile.Plain).color("#ffffff", 1).at(0, 0, 0, (q) => q.ball(0.34, 9, 7)); const fish = fg.at(0, 0, 0.4, (q) => q.soft(0.05, 0.34, 0.3, 0.02)).geometry();
         fish.scale(0.55, 0.75, 1.5); const n = 70, info = new Float32Array(n * 4), hue = new Float32Array(n * 3);
         const fc = ["#ff8a1f", "#ffbe00", "#ff5fa2", "#ffffff"].map((c) => new THREE.Color(c));
-        for (let i = 0; i < n; i++) { const pond = i < 16, a = r() * 6.28, d = pond ? 2 + r() * 10 : ISLAND + 7 + r() * 9; info.set([pond ? POND.x : Math.sin(a) * d, pond ? POND.z : Math.cos(a) * d, pond ? d : 2 + r() * 3.5, r() * 6.28], i * 4); fc[i % 4]!.toArray(hue, i * 3); }
-        fish.setAttribute("aFish", new THREE.InstancedBufferAttribute(info, 4)); fish.setAttribute("aHue", new THREE.InstancedBufferAttribute(hue, 3));
+        for (let i = 0; i < n; i++) fc[i % 4]!.toArray(hue, i * 3);
+        fish.setAttribute("aFish", (this.shoal = new THREE.InstancedBufferAttribute(info, 4))); fish.setAttribute("aHue", new THREE.InstancedBufferAttribute(hue, 3));
         const fm = new THREE.MeshStandardMaterial({ roughness: 0.4 });
         fm.onBeforeCompile = (s) => {
-            s.uniforms.uTime = this.time;
-            s.vertexShader = "attribute vec4 aFish; attribute vec3 aHue; varying vec3 vHue; uniform float uTime;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+            s.uniforms.uTime = this.time; s.uniforms.uPond = this.inPond;
+            s.vertexShader = "attribute vec4 aFish; attribute vec3 aHue; varying vec3 vHue; uniform float uTime, uPond;\n" + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
                 vHue = aHue; float way = mod(float(gl_InstanceID), 2.0)*2.0 - 1.0, a = aFish.w + way*uTime*1.3/aFish.z; transformed.x += sin(uTime*9.0 + position.z*4.0 + aFish.w)*0.09*(position.z+0.5);
                 float t = way > 0.0 ? a + 3.14159 : a; float cs = cos(t), sn = sin(t); transformed.xz = vec2(cs*transformed.x + sn*transformed.z, -sn*transformed.x + cs*transformed.z);
-                transformed += vec3(aFish.x + cos(a)*aFish.z, ${"float(gl_InstanceID) < 16.0"} ? 0.01 : ${(WATER_Y - 0.28).toFixed(2)}, aFish.y - sin(a)*aFish.z);`);
+                transformed += vec3(aFish.x + cos(a)*aFish.z, float(gl_InstanceID) < uPond ? 0.01 : ${(WATER_Y - 0.28).toFixed(2)}, aFish.y - sin(a)*aFish.z);`);
             s.fragmentShader = "varying vec3 vHue;\n" + s.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= vHue;");
         };
         const school = new THREE.InstancedMesh(fish, fm, n); for (let i = 0; i < n; i++) school.setMatrixAt(i, id); school.frustumCulled = false; scene.add(school);
@@ -99,8 +105,30 @@ export class Life {
                 #include <colorspace_fragment>
                 }`,
         });
-        const air = new THREE.InstancedMesh(pg, pm, m); for (let i = 0; i < m; i++) air.setMatrixAt(i, id); air.frustumCulled = false; air.renderOrder = 5; scene.add(air);
-        void HILLS;
+        const air = new THREE.InstancedMesh(pg, pm, m); for (let i = 0; i < m; i++) air.setMatrixAt(i, id); air.frustumCulled = false; air.renderOrder = 5; this.air.add(air);
+
+        // Snow that falls around the camera
+        const f = 1500, fs = new Float32Array(f * 4), sg = new THREE.PlaneGeometry(1, 1); for (let i = 0; i < f; i++) fs.set([r(), r(), r(), r()], i * 4);
+        sg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(fs, 4));
+        const flakes = new THREE.InstancedMesh(sg, new THREE.ShaderMaterial({
+            uniforms: { uTime: this.time, uEye: this.eye }, transparent: true, depthWrite: false,
+            vertexShader: `attribute vec4 aSeed; uniform float uTime; uniform vec3 uEye; varying vec2 vUv; varying float vFade;
+                void main(){ vec3 box = vec3(64.0, 30.0, 64.0), p = aSeed.xyz*box + uTime*vec3(0.9, -1.5 - aSeed.w*0.9, 0.5) + vec3(sin(uTime*0.8 + aSeed.w*40.0), 0.0, cos(uTime*0.7 + aSeed.y*50.0))*0.7;
+                    p = mod(p - uEye + box*0.5, box) - box*0.5; vec3 w = p + uEye; float d = length(p); vUv = uv*2.0 - 1.0;
+                    vFade = smoothstep(0.8, 3.0, d)*(1.0 - smoothstep(20.0, 31.0, d))*step(${WATER_Y.toFixed(2)}, w.y); vec4 v = viewMatrix*vec4(w, 1.0); v.xy += position.xy*(0.055 + aSeed.w*0.075); gl_Position = projectionMatrix*v; }`,
+            fragmentShader: `varying vec2 vUv; varying float vFade; void main(){ float a = smoothstep(1.0, 0.25, length(vUv))*vFade*0.85; if (a < 0.01) discard; gl_FragColor = vec4(0.93, 0.95, 1.0, a);
+                #include <colorspace_fragment>
+                }`,
+        }), f); for (let i = 0; i < f; i++) flakes.setMatrixAt(i, id); flakes.frustumCulled = false; flakes.renderOrder = 5; this.snow.add(flakes);
+    }
+    /** What this map has of it all. */
+    show(map: number) {
+        const city = map === MapId.City, r = random(78), shores = shoresOf(), a = this.shoal.array as Float32Array; this.city.visible = city; this.snow.visible = map === MapId.Peak; this.air.visible = map !== MapId.Peak; this.inPond.value = city ? 16 : 0;
+        for (let i = 0; i < a.length / 4; i++) {
+            const pond = city && i < 16, c = shores[i % shores.length]!, t = r() * 6.28, d = pond ? 2 + r() * 10 : c.top + 7 + r() * 9;
+            a.set([pond ? POND.x : c.x + Math.sin(t) * d, pond ? POND.z : c.z + Math.cos(t) * d, pond ? d : 2 + r() * 3.5, r() * 6.28], i * 4);
+        }
+        this.shoal.needsUpdate = true;
     }
     tick(t: number, eye: THREE.Vector3) {
         this.time.value = t; this.eye.value.copy(eye); this.pool.tick(t);

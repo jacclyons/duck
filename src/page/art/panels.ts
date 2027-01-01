@@ -155,8 +155,10 @@ export function panel(style: Style, role: number, variant: number): Piece {
 
 /** A 3 m square of roof. Edges is a bit for each side with a parapet: -z, +z, -x, +x. */
 const roofs = new Map<number, Kit>();
+/** True on a snowy map, where snow lies on the roofs. */
+export const snowy = { on: false };
 export function roof(style: Style, edges: number): Kit {
-    const key = style * 16 + edges;
+    const key = style * 16 + edges + (snowy.on ? 4096 : 0);
     let k = roofs.get(key);
     if (k) return k;
     k = new Kit();
@@ -164,12 +166,14 @@ export function roof(style: Style, edges: number): Kit {
     if (style === Style.Hut) { k.use(Tile.Thatch).color("#ffffff").quad(0, 0.04, 0, 1.5, 0, 0, 0, 0, -1.5); }
     else if (style === Style.Dome) { k.use(Tile.Plain).color("#e9fbff").quad(0, 0.02, 0, 1.5, 0, 0, 0, 0, -1.5); for (const a of [-0.75, 0.75]) k.color(WHITE).at(a, 0.05, 0, (q) => q.box(0.08, 0.1, 3)).at(0, 0.05, a, (q) => q.box(3, 0.1, 0.08)); }
     else k.use(green ? Tile.Turf : Tile.Gravel).color(green ? "#ffffff" : style === Style.Glass ? "#dfeaf1" : "#f3ece2").quad(0, 0.02, 0, 1.5, 0, 0, 0, 0, -1.5);
+    if (snowy.on && style !== Style.Dome) k.use(Tile.Plain).color("#f3f8ff").at(0, 0.13, 0, (q) => q.box(3, 0.24, 3, "d"));
     const tall = style === Style.Glass ? 1.1 : style === Style.Hut || style === Style.Dome ? 0.24 : 0.75, tint = style === Style.Glass || style === Style.Dome ? 0 : 1;
     for (let s = 0; s < 4; s++) {
         if (!(edges & (1 << s))) continue;
         k.push(0, 0, 0, 0, [Math.PI, 0, -Math.PI / 2, Math.PI / 2][s]!);
         k.use(Tile.Plaster).color("#ffffff", tint).at(0, tall / 2, 1.36, (q) => q.box(3, tall, 0.26, "d"));
         k.use(Tile.Plain).color(WHITE, style === Style.Glass ? 2 : 0).at(0, tall + 0.05, 1.36, (q) => q.soft(3.02, 0.13, 0.4, 0.05));
+        if (snowy.on) k.use(Tile.Plain).color("#ffffff").at(0, tall + 0.17, 1.36, (q) => q.soft(3.02, 0.17, 0.44, 0.08));
         k.pop();
     }
     roofs.set(key, k);

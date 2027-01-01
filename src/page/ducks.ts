@@ -3,7 +3,9 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeVertices, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Duck } from "../match/duck.js";
 import { HELD, RAGDOLL, WALKING, WATER_Y } from "../match/tuning.js";
+import { MapId } from "../match/land.js";
 import { POND } from "./art/ground.js";
+import { shown } from "./art/land.js";
 import { Crowd, NECK, vinyl } from "./art/vinyl.js";
 
 export const COLORS = ["#FFC400", "#4FC0FB", "#96E021", "#FB5F7B", "#B679FF", "#FF8A1F", "#22D3B6", "#FF7AC8"];
@@ -96,7 +98,7 @@ export class DuckView {
             y += Math.abs(Math.sin(r.step)) * 0.11 * gait;
             r.lean += ((walking && !swims ? (d.sprinting ? 0.27 : Math.min(0.12, r.speed * 0.011)) : 0) - r.lean) * (1 - Math.exp(-dt * 9)); pitch -= r.lean;
             if (d.sitting || d.away) { sy *= 0.86; sx *= 1.05; }
-            const pond = Math.hypot(p.x - POND.x, p.z - POND.z) < POND.r - 0.6 && d.grounded && walking && p.y < 1.6;
+            const pond = shown.map === MapId.City && Math.hypot(p.x - POND.x, p.z - POND.z) < POND.r - 0.6 && d.grounded && walking && p.y < 1.6;
             r.dip += ((pond ? 1 : 0) - r.dip) * (1 - Math.exp(-dt * 7)); y -= r.dip * (0.62 + Math.sin(time * 2 + d.id) * 0.05); roll += r.dip * Math.sin(time * 1.6 + d.id) * 0.05;
             // It bobs and paddles at the surface, and under it its bill points the way it swims
             r.swim += ((swims ? 1 : 0) - r.swim) * (1 - Math.exp(-dt * 8)); r.dive += ((swims && p.y < WATER_Y - 0.9 ? 1 : 0) - r.dive) * (1 - Math.exp(-dt * 6));

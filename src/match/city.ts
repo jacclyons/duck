@@ -2,6 +2,7 @@ import { Quat, Simulated, Vec3, type f32, type i32 } from "@purrnet/cheetah";
 import { Building } from "./building.js";
 import { GroundE, IslandE } from "./entities.js";
 import { Kind, Kinds } from "./kinds.js";
+import { Ground, Land } from "./land.js";
 import { Prop } from "./prop.js";
 import { CELL, ISLAND, SEABED, SEABED_R, STOREY } from "./tuning.js";
 
@@ -23,19 +24,15 @@ export class City extends Simulated {
     static range(a: f32, b: f32): f32 { return a + (b - a) * City.rand(); }
     static pick(n: i32): i32 { return Math.min(n - 1, Math.floor(City.rand() * n)); }
 
+    /** Starts the same row of random numbers, for whichever map is built next. */
+    static begin() {
+        City.roll = 20070615;
+        City.count = 0;
+        City.taken = [];
+    }
+
     static build() {
-        // The island slopes down to the seabed all around. page/art/ground.ts draws the same slope.
-        // A hull has room for 22 sides, so three of them, each turned a third of a side, make a rounder one
-        for (let n: i32 = 0; n < 3; n++) {
-            const rim: Vec3[] = [];
-            for (let i: i32 = 0; i < 22; i++) {
-                const a = i * 0.2855993 + n * 0.0951998, x = Math.sin(a), z = Math.cos(a);
-                rim.push(new Vec3(x * ISLAND, 0, z * ISLAND));
-                rim.push(new Vec3(x * SEABED_R, SEABED, z * SEABED_R));
-            }
-            IslandE.spawn({ position: Vec3.zero, hull: { vertices: rim } });
-        }
-        GroundE.spawn({ position: new Vec3(0, SEABED - 1, 0), box: { size: new Vec3(6000, 2, 6000) } });
+        Land.cone(Ground.Isle, 0, 0, ISLAND, 0, SEABED_R, SEABED);
         // The pier
         GroundE.spawn({ position: new Vec3(0, -0.2, 184), box: { size: new Vec3(8, 0.6, 40) } });
         GroundE.spawn({ position: new Vec3(0, -0.2, 206), box: { size: new Vec3(22, 0.6, 14) } });
@@ -47,7 +44,6 @@ export class City extends Simulated {
         City.monorail();
         City.streets();
         City.clutter();
-        City.taken = [];
     }
 
     static block(bx: i32, bz: i32) {
@@ -73,13 +69,17 @@ export class City extends Simulated {
     }
     /** A loose thing, left out if it would stand inside another. What is off the ground doesn't count. */
     static put(kind: i32, feet: Vec3, turn: f32): boolean {
-        if (feet.y < 0.5) {
+        if (feet.y < Land.heightAt(feet.x, feet.z) + 0.5) {
             const size = Kinds.sizeOf(kind), c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
             if (!City.claim(feet.x, feet.z, (c * size.x + s * size.z) * 0.5 + 0.04, (s * size.x + c * size.z) * 0.5 + 0.04)) return false;
         }
         Prop.make(kind, feet, turn, false);
         return true;
     }
+    /** A loose thing on the ground, however high that is. */
+    static set(kind: i32, x: f32, z: f32, turn: f32): boolean { return City.put(kind, new Vec3(x, Land.heightAt(x, z), z), turn); }
+    /** The same where the ground is already claimed, such as on the ice. */
+    static loose(kind: i32, x: f32, z: f32, turn: f32) { Prop.make(kind, new Vec3(x, Land.heightAt(x, z) + 0.03, z), turn, false); }
     /** The same for something rooted. */
     static plant(kind: i32, feet: Vec3, turn: f32): boolean {
         const size = Kinds.sizeOf(kind);
@@ -92,7 +92,7 @@ export class City extends Simulated {
         City.count += 1;
         City.claim(x, z, nx * CELL * 0.5, nz * CELL * 0.5);
         return Building.spawn({
-            position: new Vec3(x, 0, z), id: City.count, style: style, seed: City.pick(30000), nx: nx, ny: ny, nz: nz,
+            position: new Vec3(x, Land.heightAt(x, z), z), id: City.count, style: style, seed: City.pick(30000), nx: nx, ny: ny, nz: nz,
         });
     }
 
@@ -111,30 +111,34 @@ export class City extends Simulated {
     static shops(x: f32, z: f32) {
         for (let row: i32 = 0; row < 2; row++) for (let i: i32 = 0; i < 3; i++) {
             const ny: i32 = 3 + City.pick(5), side: f32 = row === 0 ? -1 : 1;
-            const px = x + (i - 1) * 10.6, pz = z + side * 8.1;
-            const b = City.building(px, pz, 3, ny, 3, City.pick(3) === 0 ? Style.Tile : Style.Shop);
-            City.roof(px, pz, 3, ny, 3, 1);
-            // Awnings and signs hang from the front, and fall with it
-            const turn: f32 = side < 0 ? Math.PI : 0;
-            const front: i32 = row === 0 ? 0 : 2;
-            const awning = Prop.root(Kind.Awning, new Vec3(px, 2.35, pz + side * 5.16), turn);
-            awning.wall = b;
-            awning.wallCell = 1 + 3 * front;
-            awning.style = b.seed % 6;
-            const sign = Prop.root(Kind.Sign, new Vec3(px, 3.3, pz + side * 5.02), turn);
-            sign.wall = b;
-            sign.wallCell = 1 + 3 * (front + 3);
-            sign.style = b.seed % 8;
-            if (City.rand() < 0.6) {
-                const cx = px + City.range(-2.5, 2.5), cz = pz + side * 6.9;
-                City.put(Kind.CafeTable, new Vec3(cx, 0, cz), 0);
-                City.put(Kind.Chair, new Vec3(cx - 1.15, 0, cz), 1.57);
-                City.put(Kind.Chair, new Vec3(cx + 1.15, 0, cz), -1.57);
-            } else {
-                const roll: i32 = City.pick(5);
-                City.put(roll === 0 ? Kind.Vending : roll === 1 ? Kind.PottedPalm : roll === 2 ? Kind.Donut : roll === 3 ? Kind.Bike : Kind.ShopCart, new Vec3(px + 3, 0, pz + side * 6.4), turn);
-                if (roll === 2) City.put(Kind.Donut, new Vec3(px + 3.1, 0.78, pz + side * 6.4), turn);
-            }
+            City.shop(x + (i - 1) * 10.6, z + side * 8.1, side, ny);
+        }
+    }
+
+    /** One shop, with its front toward -z or +z. */
+    static shop(px: f32, pz: f32, side: f32, ny: i32) {
+        const b = City.building(px, pz, 3, ny, 3, City.pick(3) === 0 ? Style.Tile : Style.Shop);
+        City.roof(px, pz, 3, ny, 3, 1);
+        // Awnings and signs hang from the front, and fall with it
+        const turn: f32 = side < 0 ? Math.PI : 0;
+        const front: i32 = side < 0 ? 0 : 2;
+        const awning = Prop.root(Kind.Awning, new Vec3(px, 2.35, pz + side * 5.16), turn);
+        awning.wall = b;
+        awning.wallCell = 1 + 3 * front;
+        awning.style = b.seed % 6;
+        const sign = Prop.root(Kind.Sign, new Vec3(px, 3.3, pz + side * 5.02), turn);
+        sign.wall = b;
+        sign.wallCell = 1 + 3 * (front + 3);
+        sign.style = b.seed % 8;
+        if (City.rand() < 0.6) {
+            const cx = px + City.range(-2.5, 2.5), cz = pz + side * 6.9;
+            City.put(Kind.CafeTable, new Vec3(cx, 0, cz), 0);
+            City.put(Kind.Chair, new Vec3(cx - 1.15, 0, cz), 1.57);
+            City.put(Kind.Chair, new Vec3(cx + 1.15, 0, cz), -1.57);
+        } else {
+            const roll: i32 = City.pick(5);
+            City.put(roll === 0 ? Kind.Vending : roll === 1 ? Kind.PottedPalm : roll === 2 ? Kind.Donut : roll === 3 ? Kind.Bike : Kind.ShopCart, new Vec3(px + 3, 0, pz + side * 6.4), turn);
+            if (roll === 2) City.put(Kind.Donut, new Vec3(px + 3.1, 0.78, pz + side * 6.4), turn);
         }
     }
 
@@ -176,7 +180,7 @@ export class City extends Simulated {
 
     /** Things on the roof, which are loose. */
     static roof(x: f32, z: f32, nx: i32, ny: i32, nz: i32, n: i32) {
-        const y = ny * STOREY;
+        const y = Land.heightAt(x, z) + ny * STOREY;
         for (let i: i32 = 0; i < n; i++) {
             const roll = City.rand();
             const kind: i32 = n > 1 && i === 0 ? Kind.WaterTank : roll < 0.4 ? Kind.AirCon : roll < 0.6 ? Kind.Solar

@@ -63,6 +63,8 @@ export const SWIM_HOP = 12;
 export const SWIM_GRIP = 4.5;
 /** How high the middle of a floating duck is above the water. */
 export const FLOAT = 0.25;
+/** How quickly feet on ice change a duck's speed, as a share each second. */
+export const ICE_GRIP = 1.3;
 /** Looking down more than this at the surface dives. */
 export const DIVE_PITCH = -0.4;
 

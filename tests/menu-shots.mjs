@@ -11,7 +11,7 @@ try {
     await page.click("text=Settings"); await wait(300); await shot("menu-settings"); await page.click(".back");
     await page.click("text=How to Play"); await wait(300); await shot("menu-help"); await page.click(".back");
     await page.click("text=Join"); await page.fill("input.code", "ZZZZZZ"); await page.click("text=Join Game"); await page.waitForSelector(".why:not([hidden])", { timeout: 20000 }); await shot("menu-join");
-    await page.click(".back"); await page.click("text=New Game"); await page.waitForSelector("p.code, .why", { timeout: 20000 }); await wait(200); await shot("menu-room");
+    await page.click(".back"); await page.click("text=New Game"); await wait(900); await shot("menu-maps"); await page.click("text=Sunset Keys"); await wait(1500); await shot("menu-maps-keys"); await page.click("text=Mount Waddle"); await wait(1500); await shot("menu-maps-peak"); await page.keyboard.press("Enter"); await page.waitForSelector("p.code, .why", { timeout: 20000 }); await wait(200); await shot("menu-room");
     await page.click("button.main"); await wait(1500); await shot("play");
     console.log("locked:", await page.evaluate(() => document.pointerLockElement?.id ?? "no"), "menu hidden:", await page.evaluate(() => document.querySelector("#menu").hidden));
     await page.evaluate(() => document.exitPointerLock()); await wait(500); await shot("pause");
