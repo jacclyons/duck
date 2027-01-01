@@ -8,7 +8,8 @@ import { Duck } from "./match/duck.js";
 import { Kind } from "./match/kinds.js";
 import { Prop } from "./match/prop.js";
 import { Section } from "./match/section.js";
-import { CHARGE_TICKS, HELD, RESET_TICKS, WALKING } from "./match/tuning.js";
+import { AIR_JUMP_TICKS, CHARGE_TICKS, HELD, RAGDOLL, RESET_TICKS, WALKING } from "./match/tuning.js";
+import { bedAt } from "./page/art/ground.js";
 import { Audio } from "./page/audio.js";
 import { CityView } from "./page/city.js";
 import { DuckView, loadDuck } from "./page/ducks.js";
@@ -92,7 +93,7 @@ function hints(me: Duck) {
     const hold = me.hold !== null, aim = me.aim;
     ui.aim(aim !== null); ui.charge(hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, !hold);
     if (me.resetTicks > 20) { ui.hint("R", `Rebuilding the city ${Math.min(100, Math.round((me.resetTicks / RESET_TICKS) * 100))}%`); return; }
-    if (me.state === HELD) ui.hint("", "A duck is holding you"); else if (hold) ui.hint(me.charge > 0 ? "" : "Click", me.charge > 0 ? "" : "Hold to charge a throw");
+    if (me.state === HELD) ui.hint("", "A duck is holding you"); else if (me.state === RAGDOLL && me.airTicks >= AIR_JUMP_TICKS) ui.hint("Space", "Jump"); else if (hold) ui.hint(me.charge > 0 ? "" : "Click", me.charge > 0 ? "" : "Hold to charge a throw");
     else if (aim) ui.hint("E", aim instanceof Duck ? `Grab ${nameOf(aim)}` : "Grab"); else ui.hint("", "");
 }
 function frame() {
@@ -115,7 +116,7 @@ function frame() {
     const first = playing && !third && !free.on, aim = playing ? (me?.aim ?? null) : null;
     ducks.show(list, dt, t, sim.travel.last, aim instanceof Duck ? aim.id : 0, me && first ? me.id : 0, feel.holdDuck);
     patches.begin();
-    for (const d of list) { const p = d.position, under = d.grounded ? 1.2 : Math.min(rayTo(city.solids, spot.set(p.x, p.y, p.z), DOWN, 40), Math.max(1.2, p.y)); patches.add(p.x, p.y - under, p.z, under - 1.2); }
+    for (const d of list) { const p = d.position, under = d.grounded ? 1.2 : Math.min(rayTo(city.solids, spot.set(p.x, p.y, p.z), DOWN, 40), Math.max(1.2, p.y - bedAt(p.x, p.z))); patches.add(p.x, p.y - under, p.z, under - 1.2); }
     patches.end();
     props.show(sim.entities(Prop), camera, aim instanceof Prop ? aim : null, t, feel.holdProp, (id) => { const h = list.find((d) => d.id === id); return h ? Math.min(1, h.charge / CHARGE_TICKS) : 0; });
     effects.ribbons.begin(t);

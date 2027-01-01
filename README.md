@@ -30,9 +30,9 @@ To try two players by yourself, open a second window with the invite link.
 | Input | Action |
 |---|---|
 | Mouse | Look |
-| W A S D | Move |
+| W A S D | Move. Under water, swim the way you look |
 | Shift | Sprint |
-| Space | Jump |
+| Space | Jump, or swim up. It also gets you out of a throw after 2.5 seconds in the air |
 | Shift + Space | Hold to charge a telekinetic jump, release Space to launch |
 | E | Grab what's under the crosshair |
 | Mouse wheel | Push or pull what you hold |

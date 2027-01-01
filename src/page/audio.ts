@@ -19,7 +19,7 @@ interface Entry {
 }
 /** Every sound of the game. One without a file in src/sfx is silent. */
 export const MANIFEST = {
-    grab: { volume: 0.6, copies: 3 }, throw: { volume: 0.7, copies: 4 }, scream: { volume: 0.75, copies: 3 }, scream2: { volume: 0.75, copies: 3 }, bruh: { volume: 0.8, copies: 2 }, shatter: { volume: 0.8, copies: 5 },
+    grab: { volume: 0.6, copies: 3 }, throw: { volume: 0.7, copies: 4 }, scream: { volume: 0.75, copies: 3 }, scream2: { volume: 0.75, copies: 3 }, shatter: { volume: 0.8, copies: 5 },
     impact: { volume: 0.5, copies: 5, files: { "impact-1": 1.7, "impact-2": 1 }, pitch: [0.8, 1.25], prompt: true, gap: 0.07 }, // something loose hits something hard
     collapse: { volume: 0.65, copies: 3, files: { "building-collapse": 1 } },           // a building comes down
     npc_hit: { volume: 0.7, copies: 3, files: { "hit-other-duck": 1 }, prompt: true },  // a wandering duck is struck

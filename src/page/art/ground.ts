@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { ISLAND, WATER_Y } from "../../match/tuning.js";
+import { ISLAND, SEABED, SEABED_R, WATER_Y } from "../../match/tuning.js";
+import { caustics } from "../underwater.js";
 import { Kit, random, Tile } from "./kit.js";
 import { makeWater, SUN } from "./sky.js";
 
@@ -15,6 +16,8 @@ export function lawnAt(x: number, z: number): number {
     }
     return 0;
 }
+/** How high the ground is, hills aside: flat on the island, then down the slope that City.build makes to the seabed. */
+export const bedAt = (x: number, z: number): number => Math.max(SEABED, Math.min(0, (Math.hypot(x, z) - ISLAND) / (SEABED_R - ISLAND) * SEABED));
 const ROADS = [-105, -63, -21, 21, 63, 105];
 
 type Draw = (c: CanvasRenderingContext2D, h: CanvasRenderingContext2D, s: number, r: () => number) => void;
@@ -65,7 +68,7 @@ class Flat {
 export const inPark = (x: number, z: number) => x > -101 && x < -25 && z > 25 && z < 101;
 const roadFar = (r: number) => Math.sqrt(Math.max(0, 142 * 142 - r * r));
 
-export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: number): { tick: (t: number) => void; wind: { value: number } } {
+export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: number): { tick: (t: number, eye: THREE.Vector3) => void; wind: { value: number } } {
     const sand = surface(512, 6, 1, (c, h, s, r) => { c.fillStyle = "#f9e6b4"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${225 + v * 30},${196 + v * 45},${130 + v * 75},.5)`; c.fillRect(r() * s, r() * s, 1.6, 1.6); } for (let y = 0; y < 12; y++) { h.strokeStyle = "rgba(200,200,200,.35)"; h.lineWidth = 9; h.beginPath(); for (let x = 0; x <= s; x += 8) h.lineTo(x, y * s / 12 + 8 + Math.sin((x / s) * Math.PI * 4 + y) * 6); h.stroke(); } }, aniso, 0.95, 2, 0);
     const trail = surface(512, 5, 9, (c, h, s, r) => { c.fillStyle = "#f6e3b8"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${222 + v * 33},${196 + v * 44},${146 + v * 70},.6)`; c.beginPath(); c.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); c.fill(); h.fillStyle = `rgba(${v * 255},${v * 255},${v * 255},.4)`; h.beginPath(); h.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); h.fill(); } }, aniso, 0.9, 1.5, 2);
     const grass = surface(1024, 9, 2, (c, h, s, r) => {
@@ -87,9 +90,10 @@ export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: nu
     const paint = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -40 });
     const curbM = new THREE.MeshStandardMaterial({ color: "#eef3f6", roughness: 0.6 });
 
-    // The island: flat to the shore, then sloping under the water
-    const prof: [number, number][] = [[260, -14], [205, -6], [184, -2.6], [174, -1.15], [171, -0.55], [ISLAND, -0.02]];
-    const island = new THREE.LatheGeometry([...prof, [0.01, -0.02] as [number, number]].map(([x, y]) => new THREE.Vector2(x, y)), 96);
+    // The island: flat to the shore, then sloping under the water to the seabed, as City.build makes it
+    caustics(sand);
+    const prof: [number, number][] = [[3000, SEABED], [600, SEABED], [SEABED_R + 2, SEABED], [SEABED_R - 2, bedAt(SEABED_R - 2, 0)], [210, bedAt(210, 0)], [ISLAND + 1, bedAt(ISLAND + 1, 0) - 0.02], [ISLAND, -0.02]];
+    const island = new THREE.LatheGeometry([...prof, [ISLAND - 0.5, -0.02], [0.01, -0.02]].map(([x, y]) => new THREE.Vector2(x, y)), 96);
     const ip = island.attributes.position!, iu = island.attributes.uv!;
     for (let i = 0; i < ip.count; i++) iu.setXY(i, ip.getX(i), -ip.getZ(i));
     const isle = new THREE.Mesh(island, sand); isle.receiveShadow = true; isle.renderOrder = -20; isle.matrixAutoUpdate = false;
@@ -188,5 +192,6 @@ export function makeGround(scene: THREE.Scene, facade: THREE.Material, aniso: nu
     petals.forEach(([x, z, c], i) => { const s = 1 + r() * 0.8; flowers.setMatrixAt(i, m.compose(new THREE.Vector3(x, lawnAt(x, z), z), q.setFromAxisAngle(up, r() * 6), new THREE.Vector3(s, s, s))); fc[c]!.toArray(hue, i * 3); });
     fg.setAttribute("aColor", new THREE.InstancedBufferAttribute(hue, 3)); flowers.receiveShadow = true; flowers.frustumCulled = false; scene.add(flowers);
     void SUN;
-    return { tick: (t) => { sea.tick(t); pond.tick(t); wind.value = t; }, wind };
+    return { tick: (t, eye) => { sea.tick(t); sea.mesh.position.x = eye.x; sea.mesh.position.z = eye.z; // it has no edge to reach
+        pond.tick(t); wind.value = t; }, wind };
 }

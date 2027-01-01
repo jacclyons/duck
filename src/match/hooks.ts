@@ -5,7 +5,7 @@ import type { Vec3 } from "@purrnet/cheetah";
 export const hooks = {
     grab(_at: Vec3, _mine: boolean): void {},
     drop(_at: Vec3, _mine: boolean): void {},
-    throwAway(_at: Vec3, _mine: boolean, _npc: boolean, _player: boolean, _charge: number): void {},
+    throwAway(_at: Vec3, _mine: boolean, _npc: boolean, _charge: number): void {},
     thrown(_at: Vec3, _mine: boolean): void {},
     jump(_at: Vec3, _mine: boolean): void {},
     launch(_at: Vec3, _mine: boolean, _charge: number): void {},

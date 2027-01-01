@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { random } from "./art/kit.js";
+import { WATER_Y } from "../match/tuning.js";
 import { SUN } from "./art/sky.js";
 
 /** What a puff looks like. */
-export const enum Look { Dust, Spark, Drop, Star }
+export const enum Look { Dust, Spark, Drop, Star, Bubble }
 export interface Puff { at: THREE.Vector3; v: THREE.Vector3; color: THREE.Color; size: number; grow: number; life: number; drag: number; fall: number; alpha: number }
 
 /** Billboards that the graphics card moves by itself. Each is written once, when it is born. */
@@ -22,10 +23,10 @@ export class Particles {
             vertexShader: `attribute vec4 aBirth, aVel, aHue, aMore; uniform float uTime; uniform vec3 uSun; varying vec2 vUv; varying vec4 vHue; varying float vAge, vSeed; varying vec3 vSun;
                 void main(){ float t = uTime - aBirth.w, life = aMore.x; vAge = t/life; vUv = uv*2.0-1.0; vHue = aHue; vSeed = fract(sin(dot(aBirth.xyz, vec3(12.9,78.2,37.7)))*43758.5);
                     if (t < 0.0 || t >= life) { gl_Position = vec4(0.0,0.0,2.0,1.0); return; }
-                    float k = max(aVel.w, 0.001); vec3 p = aBirth.xyz + aVel.xyz*(1.0-exp(-k*t))/k; p.y -= 0.5*aMore.w*t*t; p.y = max(p.y, 0.04);
+                    float k = max(aVel.w, 0.001); vec3 p = aBirth.xyz + aVel.xyz*(1.0-exp(-k*t))/k; p.y -= 0.5*aMore.w*t*t; ${look === Look.Bubble ? `if (p.y > ${(WATER_Y - 0.05).toFixed(2)}) { gl_Position = vec4(0.0,0.0,2.0,1.0); return; } p.xz += sin(t*5.0 + vSeed*40.0)*0.06;` : "p.y = max(p.y, 0.04);"}
                     float size = aMore.y*(1.0 + aMore.z*(1.0-exp(-3.0*vAge))); vec4 v = viewMatrix*vec4(p,1.0); vSun = normalize(mat3(viewMatrix)*uSun);
-                    ${look === Look.Drop || look === Look.Star ? "" : "float r = vSeed*6.283 + (vSeed-0.5)*t*1.6; vec2 q = mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy;"}
-                    v.xy += ${look === Look.Drop || look === Look.Star ? "position.xy" : "q"}*size; gl_Position = projectionMatrix*v; }`,
+                    ${look === Look.Drop || look === Look.Star || look === Look.Bubble ? "" : "float r = vSeed*6.283 + (vSeed-0.5)*t*1.6; vec2 q = mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy;"}
+                    v.xy += ${look === Look.Drop || look === Look.Star || look === Look.Bubble ? "position.xy" : "q"}*size; gl_Position = projectionMatrix*v; }`,
             fragmentShader: `varying vec2 vUv; varying vec4 vHue; varying float vAge, vSeed; varying vec3 vSun;
                 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
                 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
@@ -35,6 +36,7 @@ export class Particles {
                     c *= mix(vec3(0.70,0.80,0.92), vec3(1.05,1.02,0.96), smoothstep(-0.35, 0.85, dot(nn, vSun))); a *= (1.0 - smoothstep(0.45, 1.0, vAge)) * smoothstep(0.0, 0.04, vAge);` : ""}
                 ${look === Look.Spark ? `a = pow(max(1.0 - d, 0.0), 2.2)*2.0*(1.0 - vAge*vAge); c += pow(max(1.0-d, 0.0), 7.0)*0.9;` : ""}
                 ${look === Look.Star ? `vec2 u = abs(vUv); float s = max(0.0, 1.0 - u.x*9.0*(0.15+u.y)) * (1.0-u.y) + max(0.0, 1.0 - u.y*9.0*(0.15+u.x))*(1.0-u.x); float tw = 0.5 + 0.5*sin(vAge*40.0 + vSeed*60.0); a = s*tw*(1.0-vAge); c += s*0.4;` : ""}
+                ${look === Look.Bubble ? `a = smoothstep(0.5, 0.92, d)*(1.0 - smoothstep(0.92, 1.0, d))*0.8 + smoothstep(0.3, 0.05, length(vUv - vec2(-0.35, 0.4)))*0.95 + 0.10; a *= 1.0 - smoothstep(0.75, 1.0, vAge);` : ""}
                 ${look === Look.Drop ? `float rim = smoothstep(0.45, 0.95, d); a = (0.42 + rim*0.5)*(1.0 - smoothstep(0.7, 1.0, vAge))*(1.0-smoothstep(0.94,1.0,d)); c = mix(c, vec3(1.0), smoothstep(0.34, 0.1, length(vUv - vec2(-0.3, 0.4)))); ` : ""}
                 gl_FragColor = vec4(c, a*vHue.a); if (gl_FragColor.a < 0.004) discard;
                 #include <colorspace_fragment>

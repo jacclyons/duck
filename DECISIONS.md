@@ -31,6 +31,14 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **1,250 loose or rooted objects of 51 kinds**, 16 of them added after the first pass: picnic tables, coolers, rubber rings, sandcastles, melons, donuts, pianos, bathtubs, fridges, buses, dumpsters, boats, shopping carts, gnomes, bikes and toilets.
 - **Nothing starts inside anything else.** `City.taken` remembers what stands where while the city is built, and an object that would overlap is left out. `node tests/map.mjs` checks it. Ducks that wander into umbrellas can still push a few together.
 
+## The sea
+
+- **Falling in doesn't send you back.** The brief had the sea respawn you at the center, and Jack wanted to just go in the ocean. Ducks float, dive where they look, and walk out on the beach. R still sends you back. The city's ducks swim home.
+- **The island is one cone** down to a flat seabed 16 m deep, so the same three hulls are the ground, the beach and the slope. `City.build` and `page/art/ground.ts` have the same shape. The sea has no edge: its surface moves with the camera.
+- **What sinks stays on the seabed** until no player is near or facing it, or for a minute. It used to vanish after 5 s, which now would be in plain view.
+- **Jumping out of a throw** works after 2.5 s in the air without touching anything (`AIR_JUMP_TICKS`). The duck keeps tumbling while a big jump charges, and gets its balance back when it goes off.
+- **Under water, nothing past 102 m is drawn**, because the haze hides it from 82 m. That takes a view toward the city from about 410 draw calls to 90.
+
 ## Playing together
 
 - **The engine gets a camera that never moves.** Cheetah puts the camera named in `Simulation.load` into every input. With the real one, each turn of a player's head made everybody else play ticks again: 2.8 for each new one while walking. With a still camera it is 0.1. Nothing in the match reads the camera.
@@ -51,6 +59,7 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **The charge repeats only from 1.21 to 1.46 s.** The whole file swells, fades and ends in silence, so a throw held at full charge would go quiet. It pulses eight times a second, and both ends of the loop are between two pulses.
 - **The menu dings**, at a new pitch each time, when the pointer reaches a button and when it clicks one. It quacked at first, and `quack.m4a` is still there.
 - **The menu and room sounds are KDE's Oxygen set**, from 2008 like the look of the menu. They replaced Windows XP's own, which aren't free to publish.
+- **No "bruh" when a player is hit or thrown.** The brief asked for it, and Jack had it taken out.
 - **Browsers keep the page silent** until the first click.
 
 ## Measured

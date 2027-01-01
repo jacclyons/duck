@@ -118,7 +118,7 @@ export class Prop extends Thing {
                 if (this.wallCell < 0 && this.base === null && this.base2 === null) return;
             } else if (!this.moving && body.asleep) return;
         }
-        this.busy = this.holder !== 0;
+        this.busy = this.holder !== 0 || this.wet > 0; // what rests on the seabed still has to go home
         if (this.goingHome) {
             this.goingHome = false;
             this.holder = 0;
@@ -178,7 +178,6 @@ export class Prop extends Thing {
             body.gravityScale = 1;
             body.velocity = this.push;
         }
-        if (body.asleep) { this.pre = Vec3.zero; this.moving = false; return; }
         const at = body.position;
         if (at.y < WATER_Y - 0.4) {
             if (this.wet === 0) {
@@ -188,12 +187,18 @@ export class Prop extends Thing {
             this.wet += 1;
             body.gravityScale = 0.08;
             body.linearDamping = 1.5;
-            if (this.wet > 300) {
+            // It lies on the seabed until nobody sees it go, or for a minute
+            if (this.wet >= 300 && this.wet % 20 === 0 && (this.wet >= 3600 || !Duck.seenByAny(at))) {
                 if (this.extra) this.destroy();
                 else this.goingHome = true;
                 return;
             }
+        } else if (this.wet > 0) {
+            this.wet = 0;
+            body.gravityScale = 1;
+            body.linearDamping = 0;
         }
+        if (body.asleep) { this.pre = Vec3.zero; this.moving = false; return; }
         if (body.velocity.length() > SWEEP_SPEED) body.velocity = this.fly(body.velocity, at);
         this.pre = body.velocity;
         this.moving = this.pre.lengthSq() > 1;

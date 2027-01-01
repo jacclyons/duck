@@ -34,7 +34,7 @@ export const GroundE = defineEntity({
     body: new Physics3D.Body({ type: "static", layer: 1 }),
     box: new Physics3D.BoxCollider({ size: new Vec3(10, 2, 10), friction: 0.6 }),
 });
-/** The island: one round slab, so that the shore is round too. */
+/** The island and the slope around it, so that the shore is round. Hills and drums use it too. */
 export const IslandE = defineEntity({
     body: new Physics3D.Body({ type: "static", layer: 1 }),
     hull: new Physics3D.HullCollider({ friction: 0.6 }),

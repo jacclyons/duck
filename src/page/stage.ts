@@ -5,8 +5,10 @@ import { makeGround } from "./art/ground.js";
 import { random } from "./art/kit.js";
 import { makeSky, SUN } from "./art/sky.js";
 import { Post } from "./post.js";
+import { MURK, sea, Underwater } from "./underwater.js";
 
 export type Quality = "low" | "medium" | "high";
+const FAR = 2400;
 
 /** Spiderwebs and flakes for cracked panels: four patterns in one texture. */
 function crackTexture(): THREE.Texture {
@@ -34,7 +36,7 @@ export class Stage {
     readonly renderer: THREE.WebGLRenderer;
     readonly post: Post;
     readonly scene = new THREE.Scene();
-    readonly camera = new THREE.PerspectiveCamera(75, 1, 0.12, 2400);
+    readonly camera = new THREE.PerspectiveCamera(75, 1, 0.12, FAR);
     readonly sun = new THREE.DirectionalLight("#fff0cf", 3.5);
     readonly atlas: ReturnType<typeof makeAtlas>;
     readonly mats: Mats;
@@ -42,6 +44,10 @@ export class Stage {
     private readonly sky = makeSky();
     private readonly ground: ReturnType<typeof makeGround>;
     private readonly focus = new THREE.Vector3();
+    private readonly haze = new THREE.Fog("#c9ecfb", 260, 1300);
+    private readonly fill = new THREE.HemisphereLight("#b9dcff", "#d3dbd6", 0.78);
+    private readonly water: Underwater;
+    private under = false;
     quality: Quality = "medium";
     private reach = 85;
 
@@ -54,8 +60,8 @@ export class Stage {
         const aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
         this.env = this.sky.env(r);
         this.scene.environment = this.env; this.scene.environmentIntensity = 0.5;
-        this.scene.fog = new THREE.Fog("#c9ecfb", 260, 1300);
-        this.scene.add(this.sky.mesh, this.sun, this.sun.target, new THREE.HemisphereLight("#b9dcff", "#d3dbd6", 0.78));
+        this.scene.fog = this.haze;
+        this.scene.add(this.sky.mesh, this.sun, this.sun.target, this.fill);
         this.sun.castShadow = true; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.06; this.sun.shadow.intensity = 0.8;
         this.atlas = makeAtlas(aniso);
         const { map, bump } = this.atlas;
@@ -66,6 +72,7 @@ export class Stage {
             crack: new THREE.MeshStandardMaterial({ map: crackTexture(), transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
         };
         this.ground = makeGround(this.scene, this.mats.facade, aniso);
+        this.water = new Underwater(this.scene);
         this.setQuality("medium");
         addEventListener("resize", () => this.resize());
         this.resize();
@@ -85,6 +92,13 @@ export class Stage {
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); this.renderer.setSize(w, h, false); this.post.resize();
         this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     }
+    /** The haze and the light change at the surface. */
+    private dive(under: boolean) {
+        this.under = under; [this.haze.near, this.haze.far] = under ? MURK : [260, 1300]; if (!under) this.haze.color.set("#c9ecfb");
+        this.camera.far = under ? MURK[1] + 20 : FAR; this.camera.updateProjectionMatrix(); // the city behind the haze isn't drawn
+        this.sun.color.set(under ? "#c8fff2" : "#fff0cf"); this.sun.intensity = under ? 2.5 : 3.5; this.scene.environmentIntensity = under ? 0.3 : 0.5;
+        this.fill.color.set(under ? "#7fe0f2" : "#b9dcff"); this.fill.groundColor.set(under ? "#4f9fb8" : "#d3dbd6"); this.fill.intensity = under ? 1.15 : 0.78;
+    }
     render() { this.post.render(this.scene, this.camera); }
     /** Draws everything once, hidden things and shadows too, so that no shader is built in the middle of play. */
     async warm() {
@@ -98,7 +112,9 @@ export class Stage {
     }
     /** Moves the shadows with the view, in whole texels so that their edges don't crawl. */
     frame(t: number, eye: THREE.Vector3, look: THREE.Vector3) {
-        this.sky.tick(t); this.ground.tick(t);
+        const under = this.water.tick(t, eye); this.sky.tick(t, under ? sea.color.value : null); this.ground.tick(t, eye); this.post.under(under, t);
+        if (under !== this.under) this.dive(under);
+        if (under) this.haze.color.copy(sea.color.value);
         const f = this.focus.copy(look).setY(0); if (f.lengthSq() > 0) f.normalize(); f.multiplyScalar(this.reach * 0.55).add(eye); f.y = Math.min(eye.y * 0.5, 30);
         const texel = (this.reach * 2) / this.sun.shadow.mapSize.x, m = new THREE.Matrix4().lookAt(SUN, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)), i = m.clone().invert();
         f.applyMatrix4(i); f.x = Math.round(f.x / texel) * texel; f.y = Math.round(f.y / texel) * texel; f.applyMatrix4(m);

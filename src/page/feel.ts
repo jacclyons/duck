@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Duck } from "../match/duck.js";
 import { FIRST_Y, FIRST_Z, PIVOT_Y, THIRD_Y, THIRD_Z } from "../match/tuning.js";
+import { bedAt } from "./art/ground.js";
 
 const FREEZE_EASE = 100;
 /** Boxes the camera can't go through. */
@@ -62,7 +63,8 @@ export class Feel {
         if (third) {
             this.way.set(0, 0, 1).applyQuaternion(camera.quaternion);
             let room = Math.max(0.5, rayTo(solids, at, this.way, THIRD_Z + 0.35, 0.12) - 0.35);
-            if (this.way.y < 0 && at.y > 0.3) room = Math.min(room, Math.max(0.5, (at.y - 0.3) / -this.way.y));
+            // It stays above the ground, which slopes outside the island, so the second look is at the place the first one found
+            if (this.way.y < 0) for (let i = 0, k = 0; i < 3; i++) { k = Math.max(0.5, (at.y - 0.3 - bedAt(at.x + this.way.x * k, at.z + this.way.z * k)) / -this.way.y); k = Math.min(k, room); if (i === 2) room = k; }
             this.heldBack = room < this.heldBack ? room : Math.min(room, this.heldBack + dt * 9); back = this.heldBack;
         } else this.heldBack = 0.6;
         at.add(this.off.set(0, 0, back).applyQuaternion(camera.quaternion));

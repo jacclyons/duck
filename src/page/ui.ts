@@ -26,7 +26,7 @@ export interface Actions {
 }
 const $ = <T extends Element>(q: string): T => document.querySelector<T>(q)!;
 const KEYS: [string[], string][] = [
-    [["W", "A", "S", "D"], "Walk"], [["Shift"], "Sprint"], [["Space"], "Jump"], [["Shift", "Space"], "Hold for a big jump"], [["E"], "Grab"], [["Click"], "Hold, then let go to throw"],
+    [["W", "A", "S", "D"], "Walk, or swim where you look"], [["Shift"], "Sprint"], [["Space"], "Jump, or swim up"], [["Shift", "Space"], "Hold for a big jump"], [["E"], "Grab"], [["Click"], "Hold, then let go to throw"],
     [["Right click"], "Drop"], [["Wheel"], "Push or pull what you hold"], [["P"], "Change the camera"], [["1", "2", "3", "4", "5"], "Emotes"], [["R"], "Respawn"], [["R"], "Hold to rebuild the city"],
 ];
 

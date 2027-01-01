@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeVertices, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Duck } from "../match/duck.js";
-import { HELD, RAGDOLL, WALKING } from "../match/tuning.js";
+import { HELD, RAGDOLL, WALKING, WATER_Y } from "../match/tuning.js";
 import { POND } from "./art/ground.js";
 import { Crowd, NECK, vinyl } from "./art/vinyl.js";
 
@@ -44,7 +44,7 @@ const WAVES = [1, 1.6, 0.9, 1.2, 0.5];
 class Rig {
     squash = 0; squashV = 0; lean = 0; roll = 0; step = 0; speed = 0;
     headYaw = 0; headPitch = 0; headYawV = 0; headPitchV = 0;
-    last = new THREE.Vector3(); vel = new THREE.Vector3(); dip = 0; air = false; seen = false; turn = 0;
+    last = new THREE.Vector3(); vel = new THREE.Vector3(); dip = 0; swim = 0; dive = 0; nose = 0; air = false; seen = false; turn = 0;
     readonly at = new THREE.Vector3(); readonly rot = new THREE.Quaternion();
 }
 
@@ -74,8 +74,8 @@ export class DuckView {
             r.speed += (flat - r.speed) * (1 - Math.exp(-dt * 10));
             // Landing squashes it, and the air stretches it
             if (r.air && d.grounded) r.squashV -= Math.min(9, Math.max(0, -wasY) * 0.42);
-            r.air = !d.grounded;
-            const rest = d.state === WALKING && !d.grounded ? Math.min(0.16, Math.abs(r.vel.y) * 0.011) : 0;
+            r.air = !d.grounded && !d.swimming;
+            const rest = d.state === WALKING && r.air ? Math.min(0.16, Math.abs(r.vel.y) * 0.011) : 0;
             r.squashV += ((rest - r.squash) * 210 - r.squashV * 15) * dt; r.squash = Math.max(-0.42, Math.min(0.4, r.squash + r.squashV * dt));
             // The head lags behind the body like a bobblehead
             let wantYaw = 0, wantPitch = d.npc ? 0 : d.pitch * 0.55;
@@ -89,15 +89,23 @@ export class DuckView {
             // Ducks turn toward where they go quickly, but not at once
             let away = d.yaw - r.turn; away = Math.atan2(Math.sin(away), Math.cos(away)); r.turn += away * (1 - Math.exp(-dt * (d.npc ? 7 : 24)));
 
-            const walking = d.state === WALKING;
-            r.step += dt * (walking && d.grounded ? 5 + r.speed * 1.05 : 0);
-            const gait = walking && d.grounded ? Math.min(1, r.speed / 5) : 0;
+            const walking = d.state === WALKING, swims = walking && d.swimming;
+            r.step += dt * (swims ? 3 + r.vel.length() * 0.9 : walking && d.grounded ? 5 + r.speed * 1.05 : 0);
+            const gait = walking && d.grounded && !swims ? Math.min(1, r.speed / 5) : 0;
             let y = 0, sy = 1 + r.squash, yaw = r.turn, x = 0, pitch = 0, roll = Math.sin(r.step) * 0.17 * gait, sx = 1 / Math.sqrt(Math.max(0.3, sy));
             y += Math.abs(Math.sin(r.step)) * 0.11 * gait;
-            r.lean += ((walking ? (d.sprinting ? 0.27 : Math.min(0.12, r.speed * 0.011)) : 0) - r.lean) * (1 - Math.exp(-dt * 9)); pitch -= r.lean;
+            r.lean += ((walking && !swims ? (d.sprinting ? 0.27 : Math.min(0.12, r.speed * 0.011)) : 0) - r.lean) * (1 - Math.exp(-dt * 9)); pitch -= r.lean;
             if (d.sitting || d.away) { sy *= 0.86; sx *= 1.05; }
             const pond = Math.hypot(p.x - POND.x, p.z - POND.z) < POND.r - 0.6 && d.grounded && walking && p.y < 1.6;
             r.dip += ((pond ? 1 : 0) - r.dip) * (1 - Math.exp(-dt * 7)); y -= r.dip * (0.62 + Math.sin(time * 2 + d.id) * 0.05); roll += r.dip * Math.sin(time * 1.6 + d.id) * 0.05;
+            // It bobs and paddles at the surface, and under it its bill points the way it swims
+            r.swim += ((swims ? 1 : 0) - r.swim) * (1 - Math.exp(-dt * 8)); r.dive += ((swims && p.y < WATER_Y - 0.9 ? 1 : 0) - r.dive) * (1 - Math.exp(-dt * 6));
+            r.nose += (Math.max(-1.15, Math.min(1.15, Math.atan2(r.vel.y, flat + 0.6))) * Math.min(1, r.vel.length() / 3) - r.nose) * (1 - Math.exp(-dt * 7));
+            if (r.swim > 0.01) {
+                const go = Math.min(1, r.vel.length() / 6);
+                y += r.swim * (1 - r.dive) * Math.sin(time * 2.1 + d.id) * 0.07; roll += r.swim * (Math.sin(time * 1.6 + d.id) * 0.06 + Math.sin(r.step) * 0.13 * go); yaw += r.swim * Math.sin(r.step + 1.2) * 0.12 * go;
+                pitch += r.swim * (r.dive * r.nose + (1 - r.dive) * (0.05 + go * 0.1 + Math.sin(time * 1.9 + d.id * 2) * 0.04));
+            }
             if (d.state === HELD) { roll = Math.sin(time * 19 + d.id) * 0.2; pitch = Math.sin(time * 14 + d.id * 2) * 0.16; }
 
             // Emotes, which play the same way for everyone
@@ -116,7 +124,7 @@ export class DuckView {
             else r.rot.setFromEuler(this.e.set(pitch, yaw, roll, "YXZ"));
             // Squash and tilt from the feet and not from the middle
             const foot = this.v.set(0, -1.2, 0).applyQuaternion(this.q.setFromEuler(this.e.set(d.state === WALKING && d.emote !== 3 ? pitch : 0, yaw, d.state === WALKING ? roll : 0, "YXZ")));
-            if (walking && !(d.emote === 3 && t < long)) { r.at.x -= foot.x; r.at.z -= foot.z; r.at.y += -1.2 - foot.y * sy; }
+            if (walking && !swims && !(d.emote === 3 && t < long)) { r.at.x -= foot.x; r.at.z -= foot.z; r.at.y += -1.2 - foot.y * sy; }
             this.m.compose(r.at, r.rot, this.s.set(sx, sy, sx));
             hold(d.id, this.m);
             this.hq.setFromEuler(this.e.set(r.headPitch, r.headYaw, r.headYaw * 0.15, "YXZ"));

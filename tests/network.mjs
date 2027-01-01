@@ -48,6 +48,11 @@ try {
     await wait(1200);
     const [a, b] = await Promise.all([damage(host), damage(guest)]);
     check("ten throws leave the same damage", a === b && a.length > 20, { buildings: JSON.parse(a).length, same: a === b });
+    // One falls into the sea and dives, and the other is thrown into it
+    await Promise.all([guest.evaluate(() => { window.warp(5, 12, 228); window.input.yaw = 1; window.input.pitch = -0.7; }), host.evaluate(() => { window.warp(-8, 1.3, 150); })]); await wait(500);
+    await host.evaluate(() => window.toss(0, 25, 45)); await guest.keyboard.down("KeyW"); await wait(3000); await guest.keyboard.up("KeyW");
+    const wet = await host.evaluate(() => window.ducks().filter((d) => !d.npc).map((d) => [d.swimming, +d.at[1].toFixed(1)]));
+    check("both are in the sea", wet.length === 2 && wet.every((d) => d[0]), wet);
     const two = await sameWorld([host, guest]);
     check("both worlds have the same hash", two[0] === two[1], two);
 

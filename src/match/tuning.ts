@@ -49,8 +49,22 @@ export const RAGDOLL_BOUNCE = 0.3;
 export const RAGDOLL_SLOW = 2.5;
 export const RAGDOLL_TICKS = 360;
 export const RESET_TICKS = 90;
+/** A duck that has tumbled through the air this long can jump out of it. */
+export const AIR_JUMP_TICKS = 150;
 /** A player whose machine is quiet this long lets go of everything and falls asleep until it is back. */
 export const AWAY_TICKS = 120;
+
+export const SWIM = 7.5;
+export const SWIM_SPRINT = 12;
+/** How fast Space lifts a duck through the water, and how fast it then hops out. That is enough to get onto the pier. */
+export const SWIM_UP = 5.5;
+export const SWIM_HOP = 12;
+/** How quickly water changes a duck's speed, as a share each second. */
+export const SWIM_GRIP = 4.5;
+/** How high the middle of a floating duck is above the water. */
+export const FLOAT = 0.25;
+/** Looking down more than this at the surface dives. */
+export const DIVE_PITCH = -0.4;
 
 export const CELL = 3;
 export const STOREY = 3.2;
@@ -61,6 +75,9 @@ export const WEAK_STOREY = 0.4;
 
 export const ISLAND = 168;
 export const WATER_Y = -0.7;
+/** The shore slopes from ISLAND down to the seabed, which it meets this far out. */
+export const SEABED = -16;
+export const SEABED_R = 254;
 export const NPCS = 20;
 
 /** Physics layers, as bits. */

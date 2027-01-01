@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Style } from "../match/city.js";
 import type { Duck } from "../match/duck.js";
 import { hooks } from "../match/hooks.js";
-import { RAGDOLL } from "../match/tuning.js";
+import { RAGDOLL, WATER_Y } from "../match/tuning.js";
 import { lookOf } from "./art/buildings.js";
 import type { Audio } from "./audio.js";
 import type { Feel } from "./feel.js";
@@ -20,14 +20,14 @@ const pick = <T>(l: readonly T[]): T => l[Math.floor(rnd() * l.length)]!;
 /** Everything the match's events show and play on this screen. */
 export class Effects {
     readonly ribbons: Ribbons; readonly tele: Telekinesis;
-    private readonly dust: Particles; private readonly glow: Particles; private readonly drops: Particles; private readonly stars: Particles; readonly debris: Debris;
+    private readonly dust: Particles; private readonly glow: Particles; private readonly drops: Particles; private readonly stars: Particles; private readonly bubbles: Particles; readonly debris: Debris;
     private readonly a = new THREE.Vector3(); private readonly v = new THREE.Vector3();
     private readonly eye = new THREE.Vector3();
     private heldBefore = false; private stepped = 0;
     /** How much small debris the quality setting allows. */
     budget = 1;
     constructor(scene: THREE.Object3D, glass: THREE.Material, private readonly feel: Feel, private readonly audio: Audio, private readonly words: Words, private readonly seedOf: (id: number) => number, private readonly nameOf: (id: number) => string, private readonly me: () => Duck | undefined) {
-        this.dust = new Particles(scene, 1400, Look.Dust); this.glow = new Particles(scene, 700, Look.Spark); this.drops = new Particles(scene, 900, Look.Drop); this.stars = new Particles(scene, 700, Look.Star);
+        this.dust = new Particles(scene, 1400, Look.Dust); this.glow = new Particles(scene, 700, Look.Spark); this.drops = new Particles(scene, 900, Look.Drop); this.stars = new Particles(scene, 700, Look.Star); this.bubbles = new Particles(scene, 500, Look.Bubble);
         this.debris = new Debris(scene, 620, glass); this.ribbons = new Ribbons(scene); this.tele = new Telekinesis(scene, this.ribbons, this.glow, this.drops);
         this.listen();
     }
@@ -41,6 +41,7 @@ export class Effects {
     }
     private glitter(at: At, wide: number, n: number, life = 1.6, colors: readonly THREE.Color[] = [C("#ffffff"), C("#c8f0ff")]) { for (let i = 0; i < n * this.budget; i++) this.stars.add({ at: this.a.set(at.x + (rnd() - 0.5) * wide * 2, at.y + (rnd() - 0.5) * wide * 1.6, at.z + (rnd() - 0.5) * wide * 2), v: this.v.set((rnd() - 0.5) * 5, rnd() * 3, (rnd() - 0.5) * 5), color: pick(colors), size: 0.25 + rnd() * 0.5, grow: 0, life: life * (0.5 + rnd() * 0.8), drag: 0.6, fall: 7, alpha: 1 }, rnd() * 0.25); }
     private drip(at: At, n: number, speed: number, size: number, up: number) { for (let i = 0; i < n; i++) { const a = rnd() * 6.283, s = speed * rnd(); this.drops.add({ at: this.a.set(at.x + Math.sin(a) * 0.5, at.y, at.z + Math.cos(a) * 0.5), v: this.v.set(Math.sin(a) * s, up * (0.4 + rnd() * 0.7), Math.cos(a) * s), color: pick(WATER), size: size * (0.5 + rnd()), grow: -0.2, life: 0.7 + rnd() * 0.6, drag: 0.5, fall: 20, alpha: 0.9 }); } }
+    private bubble(at: At, n: number, wide: number, speed: number) { for (let i = 0; i < n; i++) { this.v.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(); this.bubbles.add({ at: this.a.set(at.x, at.y, at.z).addScaledVector(this.v, wide * rnd()), v: this.v.multiplyScalar(speed * rnd()), color: WHITE[0]!, size: 0.05 + rnd() * rnd() * 0.2, grow: 0.3, life: 1.2 + rnd() * 2, drag: 2.2, fall: -1.6 - rnd() * 1.6, alpha: 0.9 }); } }
     private bits(kind: Bit, n: number, at: At, wide: number, way: At, speed: number, size: number, colors: readonly THREE.Color[]) {
         for (let i = 0; i < n; i++) {
             // Flat across the wall it came from, and outward from the middle. Some of it flies back at the thrower
@@ -55,9 +56,9 @@ export class Effects {
         const { feel, audio, words } = this, h = hooks as { -readonly [K in keyof typeof hooks]: (typeof hooks)[K] };
         h.grab = (at, mine) => { audio.play("grab", mine ? {} : { at }); for (let i = 0; i < 14; i++) { this.v.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(); this.glow.add({ at: this.a.set(at.x, at.y, at.z).addScaledVector(this.v, 2.2), v: this.v.multiplyScalar(-6), color: CYAN, size: 0.22, grow: 0, life: 0.35, drag: 1, fall: 0, alpha: 0.9 }); } };
         h.drop = (at, mine) => { audio.play("drop", mine ? {} : { at }); this.tele.release(this.a.set(at.x, at.y, at.z).clone(), false, 0); };
-        h.throwAway = (at, mine, npc, player, charge) => {
+        h.throwAway = (at, mine, npc, charge) => {
             audio.play("throw", { ...(mine ? {} : { at }), volume: 0.6 + charge * 0.5, rate: 0.9 + charge * 0.2 });
-            if (npc) audio.play(rnd() < 0.5 ? "scream" : "scream2", { at }); if (player) audio.play("bruh", { at });
+            if (npc) audio.play(rnd() < 0.5 ? "scream" : "scream2", { at });
             this.tele.release(new THREE.Vector3(at.x, at.y, at.z), true, charge);
             if (mine) { feel.hit(0.02 + charge * 0.04); feel.fov(5); }
         };
@@ -94,7 +95,7 @@ export class Effects {
             this.roll(at, wide, 80, 15 + speed * 0.25, 4.8, 3.2); this.puff({ x: at.x, y: Math.max(2, at.y), z: at.z }, 40, wide, 9, 4.4, 2.8, 1.2);
             this.bits(glassy ? Bit.Shard : style === Style.Tile ? Bit.Tile : Bit.Splinter, Math.round(190 * b), at, wide, { x: 0, y: 1, z: 0 }, 17, 0.5, glassy ? GLASS : [look.wall, ...WHITE]); this.bits(Bit.Brick, Math.round(150 * b), at, wide, { x: 0, y: 1, z: 0 }, 16, 0.5, [look.wall, ...WHITE]); this.bits(Bit.Paper, Math.round(60 * b), at, wide, { x: 0, y: 1, z: 0 }, 14, 0.3, [WHITE[0]!]); if (glassy) this.glitter(at, wide, 60, 2);
         };
-        h.splash = (at, mine) => { audio.play("splash", mine ? {} : { at }); this.drip(at, 60, 7, 0.3, 11); this.puff({ x: at.x, y: at.y + 0.3, z: at.z }, 10, 1, 4, 1.3, 0.8, 0.6, [C("#ffffff"), C("#e0faff")]); if (mine) feel.hit(0.25); };
+        h.splash = (at, mine) => { audio.play("splash", mine ? {} : { at }); this.drip(at, 60, 7, 0.3, 11); this.puff({ x: at.x, y: at.y + 0.3, z: at.z }, 10, 1, 4, 1.3, 0.8, 0.6, [C("#ffffff"), C("#e0faff")]); this.bubble({ x: at.x, y: Math.min(at.y, WATER_Y) - 1.2, z: at.z }, 46, 1.3, 5); if (mine) feel.hit(0.25); };
         h.struck = (at, speed, mine, npc) => {
             if (npc) audio.play("npc_hit", { at }); if (speed < 4) return;
             for (let i = 0; i < Math.min(26, 6 + speed * 0.5); i++) { this.v.set(rnd() - 0.5, rnd() - 0.2, rnd() - 0.5).normalize(); this.stars.add({ at: this.a.set(at.x, at.y, at.z), v: this.v.multiplyScalar(4 + rnd() * speed * 0.35), color: pick(GOLD), size: 0.35 + rnd() * 0.6, grow: 0, life: 0.4 + rnd() * 0.4, drag: 2.4, fall: 5, alpha: 1 }); }
@@ -103,7 +104,6 @@ export class Effects {
         h.bonk = (by, victim, byName, victimName, ko, at, speed) => {
             const me = this.me(), mine = me?.id === by, hurt = me?.id === victim, spot = new THREE.Vector3(at.x, at.y + 1, at.z), name = victimName || this.nameOf(victim);
             words.bonk(ko, spot); words.feed(byName || this.nameOf(by), name, ko);
-            if (!this.nameOf(victim) || victimName) audio.play("bruh", hurt || mine ? {} : { at });
             if (ko && mine) audio.play("knockout"); if (ko && hurt) audio.play("knocked_out");
             if (mine) { words.mark(ko); feel.hit(ko ? 0.45 : 0.2); if (ko) { feel.freeze(90, victim, spot); words.flash(); } }
             if (hurt && ko) { feel.freeze(70, victim, spot); words.flash(); } void speed;
@@ -121,9 +121,10 @@ export class Effects {
         if (this.stepped > 0.07) {
             this.stepped = 0;
             for (const d of ducks) { const speed = Math.hypot(d.pre.x, d.pre.z); if (d.grounded && d.sprinting && speed > 11 && rnd() < 0.5) this.puff({ x: d.position.x, y: d.position.y - 1.1, z: d.position.z }, 1, 0.3, 1, 0.45, 0.5, 0.3, DUST, 0.4); if (d.state === RAGDOLL && speed > 12) this.puff({ x: d.position.x, y: d.position.y, z: d.position.z }, 1, 0.5, 0.6, 0.7, 0.6, 0.3, DUST, 0.5); }
+            for (const d of ducks) if (d.swimming && d.position.y < WATER_Y - 1) this.bubble({ x: d.position.x, y: d.position.y + 0.3, z: d.position.z }, Math.hypot(d.pre.x, d.pre.y, d.pre.z) > 4 ? 2 : rnd() < 0.2 ? 1 : 0, 0.7, 0.8);
             for (const f of city.falling()) if (f.speed > 3) { this.puff({ x: f.x, y: f.y, z: f.z }, 3, f.wide, 3, 2.6, 1.7, 1); if (rnd() < 0.5) this.bits(Bit.Brick, 2, f, f.wide, { x: 0, y: 0, z: 0 }, 5, 0.4, WHITE); this.glitter(f, f.wide, 3, 1.4); }
         }
-        for (const p of [this.dust, this.glow, this.drops, this.stars]) p.tick(t);
+        for (const p of [this.dust, this.glow, this.drops, this.stars, this.bubbles]) p.tick(t);
         this.debris.tick(dt, t);
     }
 }

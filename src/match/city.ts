@@ -3,7 +3,7 @@ import { Building } from "./building.js";
 import { GroundE, IslandE } from "./entities.js";
 import { Kind, Kinds } from "./kinds.js";
 import { Prop } from "./prop.js";
-import { CELL, STOREY } from "./tuning.js";
+import { CELL, ISLAND, SEABED, SEABED_R, STOREY } from "./tuning.js";
 
 /** What a building is made of, and how it is drawn. */
 export const enum Style { Glass, White, Shop, Tile, House, Dome, Hut }
@@ -24,16 +24,18 @@ export class City extends Simulated {
     static pick(n: i32): i32 { return Math.min(n - 1, Math.floor(City.rand() * n)); }
 
     static build() {
+        // The island slopes down to the seabed all around. page/art/ground.ts draws the same slope.
         // A hull has room for 22 sides, so three of them, each turned a third of a side, make a rounder one
         for (let n: i32 = 0; n < 3; n++) {
             const rim: Vec3[] = [];
             for (let i: i32 = 0; i < 22; i++) {
-                const a = i * 0.2855993 + n * 0.0951998, x = Math.sin(a) * 170, z = Math.cos(a) * 170;
-                rim.push(new Vec3(x, 0, z));
-                rim.push(new Vec3(x, -3, z));
+                const a = i * 0.2855993 + n * 0.0951998, x = Math.sin(a), z = Math.cos(a);
+                rim.push(new Vec3(x * ISLAND, 0, z * ISLAND));
+                rim.push(new Vec3(x * SEABED_R, SEABED, z * SEABED_R));
             }
             IslandE.spawn({ position: Vec3.zero, hull: { vertices: rim } });
         }
+        GroundE.spawn({ position: new Vec3(0, SEABED - 1, 0), box: { size: new Vec3(6000, 2, 6000) } });
         // The pier
         GroundE.spawn({ position: new Vec3(0, -0.2, 184), box: { size: new Vec3(8, 0.6, 40) } });
         GroundE.spawn({ position: new Vec3(0, -0.2, 206), box: { size: new Vec3(22, 0.6, 14) } });

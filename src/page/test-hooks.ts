@@ -13,14 +13,15 @@ export function installTestHooks(sim: Simulation, input: PlayerInput, times: num
         sim, input,
         mine: () => {
             const d = mine();
-            return d && { id: d.id, at: v(d.position), state: d.state, grounded: d.grounded, hold: d.hold !== null, aim: d.aim !== null, charge: d.charge, tag: d.tag, seat: d.seat, pre: v(d.pre), holder: d.holder };
+            return d && { id: d.id, at: v(d.position), state: d.state, grounded: d.grounded, swimming: d.swimming, airTicks: d.airTicks, hold: d.hold !== null, aim: d.aim !== null, charge: d.charge, tag: d.tag, seat: d.seat, pre: v(d.pre), holder: d.holder };
         },
-        ducks: () => sim.entities(Duck).map((d) => ({ id: d.id, npc: d.npc, seat: d.seat, at: v(d.position), state: d.state, holder: d.holder, tag: d.tag, mine: d.isOwner && !d.npc, pre: v(d.pre), hold: d.hold !== null })),
+        ducks: () => sim.entities(Duck).map((d) => ({ id: d.id, npc: d.npc, seat: d.seat, at: v(d.position), state: d.state, swimming: d.swimming, holder: d.holder, tag: d.tag, mine: d.isOwner && !d.npc, pre: v(d.pre), hold: d.hold !== null })),
         props: () => sim.entities(Prop).map((p) => ({ kind: p.kind, at: v(p.position), home: v(p.home), rooted: p.rooted, extra: p.extra, size: v(p.size), turn: [p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w], holder: p.holder, pre: v(p.pre), moving: p.moving })),
         buildings: () => sim.entities(Building).map((b) => ({ id: b.id, at: v(b.position), n: [b.nx, b.ny, b.nz], style: b.style, broken: [...b.broken], cracked: [...b.cracked], version: b.version })),
         counts: () => ({ chunks: sim.entities(ChunkE).length, sections: sim.entities(SectionE).length, props: sim.entities(Prop).length, extras: sim.entities(Prop).filter((p) => p.extra).length, awake: sim.entities(Prop).filter((p) => p.moving).length, buildings: sim.entities(Building).length }),
         chunks: () => sim.entities(ChunkE).map((c) => ({ at: v(c.body.position), size: v(c.box.size) })),
         warp: (x: number, y: number, z: number) => mine()!.warp(x, y, z),
+        toss: (x: number, y: number, z: number, who = mine()!.id) => mine()!.toss(who, x, y, z),
         give: (kind: number) => mine()!.give(kind),
         /** Turns to face a point, from the pivot its grab ray starts at. */
         face: (x: number, y: number, z: number) => {

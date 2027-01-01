@@ -27,12 +27,12 @@ vec4 clouds(vec3 d, vec3 sun, float time){
     return vec4(c, a * smoothstep(0.015, 0.14, d.y));
 }`;
 
-export function makeSky(): { mesh: THREE.Mesh; tick: (t: number) => void; env: (r: THREE.WebGLRenderer) => THREE.Texture } {
-    const uniforms = { uTime: { value: 0 }, uSun: { value: SUN }, uEnv: { value: 0 } };
+export function makeSky(): { mesh: THREE.Mesh; tick: (t: number, water?: THREE.Color | null) => void; env: (r: THREE.WebGLRenderer) => THREE.Texture } {
+    const uniforms = { uTime: { value: 0 }, uSun: { value: SUN }, uEnv: { value: 0 }, uWater: { value: new THREE.Color() }, uUnder: { value: 0 } };
     const material = new THREE.ShaderMaterial({
         uniforms, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
         vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
-        fragmentShader: `uniform float uTime, uEnv; uniform vec3 uSun; varying vec3 vDir; ${SKY_GLSL}
+        fragmentShader: `uniform float uTime, uEnv, uUnder; uniform vec3 uSun, uWater; varying vec3 vDir; ${SKY_GLSL}
             void main(){ vec3 d = normalize(vDir); vec3 c = skyBase(d, uSun); vec4 k = clouds(d, uSun, uTime); c = mix(c, k.rgb, k.a);
                 if (uEnv > 0.5) {
                     float a = atan(d.z, d.x) * 9.0, block = floor(a), tall = 0.03 + 0.20*hash(vec2(block, 3.0))*hash(vec2(block, 8.0));
@@ -41,7 +41,7 @@ export function makeSky(): { mesh: THREE.Mesh; tick: (t: number) => void; env: (
                     if (d.y < tall) c = mix(face, c, 0.25);
                     c = mix(c, vec3(0.66,0.74,0.80), smoothstep(0.01, -0.06, d.y)); c = mix(c, vec3(0.60,0.70,0.66), smoothstep(-0.2, -0.9, d.y)*0.6);
                 }
-                gl_FragColor = vec4(c, 1.0);
+                gl_FragColor = vec4(uUnder > 0.5 ? uWater : c, 1.0);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }`,
@@ -49,7 +49,7 @@ export function makeSky(): { mesh: THREE.Mesh; tick: (t: number) => void; env: (
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), material);
     mesh.frustumCulled = false; mesh.renderOrder = -100;
     return {
-        mesh, tick: (t) => { uniforms.uTime.value = t; },
+        mesh, tick: (t, water) => { uniforms.uTime.value = t; uniforms.uUnder.value = water ? 1 : 0; if (water) uniforms.uWater.value.copy(water); },
         env: (renderer) => {
             const pmrem = new THREE.PMREMGenerator(renderer), scene = new THREE.Scene();
             uniforms.uEnv.value = 1; scene.add(mesh);
