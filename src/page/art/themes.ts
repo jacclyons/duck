@@ -33,4 +33,10 @@ export const THEMES: Record<number, Theme> = {
         deep: c(0.008, 0.075, 0.210), water: c(0.020, 0.170, 0.320), shallow: c(0.150, 0.440, 0.540), far: c(0.44, 0.30, 0.50), high: c(0.020, 0.230, 0.380), bottom: c(0.006, 0.090, 0.240),
         haze: "#b3a3d0", near: 240, end: 1200, light: "#ffe2d2", power: 3.9, above: "#aebffb", below: "#9aa5d6", fill: 1.3, env: 0.5, lamps: 0.9, snow: 1,
     },
+    [MapId.Lab]: {
+        sun: new THREE.Vector3(-0.38, 0.8, 0.34).normalize(), top: c(0.012, 0.240, 0.740), mid: c(0.120, 0.530, 0.900), low: c(0.700, 0.905, 1), glow: c(1, 0.93, 0.74), warm: new THREE.Vector4(0, 0, 0, 0),
+        cloud: c(1, 0.995, 0.97), cloudDark: c(0.56, 0.74, 0.93), night: 0, town: c(1, 1, 1),
+        deep: c(0.004, 0.345, 0.680), water: c(0.018, 0.560, 0.735), shallow: c(0.285, 0.845, 0.790), far: c(0.62, 0.875, 0.985), high: c(0.030, 0.520, 0.690), bottom: c(0.006, 0.270, 0.520),
+        haze: "#c9ecfb", near: 260, end: 1500, light: "#fff3da", power: 3.3, above: "#cfe6ff", below: "#dfe8ec", fill: 1.05, env: 0.55, lamps: 0, snow: 0,
+    },
 };

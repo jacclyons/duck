@@ -18,6 +18,7 @@ import { Audio } from "./page/audio.js";
 import { Booth } from "./page/booth.js";
 import { RAINBOW, SLOTS } from "./page/catalog.js";
 import { CityView } from "./page/city.js";
+import { LabView } from "./page/art/lab.js";
 import { DRAWN, DuckView, loadDuck } from "./page/ducks.js";
 import { Effects } from "./page/effects.js";
 import { Feel, rayTo } from "./page/feel.js";
@@ -28,6 +29,7 @@ import { Patches } from "./page/post.js";
 import { PropView } from "./page/props.js";
 import { listing, RoomList, wantsListing, type OpenRoom } from "./page/rooms.js";
 import { save, saved } from "./page/settings.js";
+import { labName, StoryHud } from "./page/story.js";
 import { Stage } from "./page/stage.js";
 import { narrow, sway } from "./page/sway.js";
 import type { Loose } from "./page/telekinesis.js";
@@ -56,8 +58,8 @@ loaded(0.75); await breathe();
 
 const input = new PlayerInput(canvas), audio = new Audio(), feel = new Feel(), touch = new TouchControls(input, () => audio.start());
 const all = (): readonly Duck[] => sim.entities(Duck), mine = () => all().find((d) => d.isOwner && !d.npc), duckOf = (id: number) => all().find((d) => d.id === id);
-const nameOf = (d: Duck): string => (d.npc ? NAMES[d.id % NAMES.length]! : d.tag);
-const city = new CityView(actors, stage.mats), ducks = new DuckView(actors, duckShape, stage.atlas.map, stage.atlas.bump), props = new PropView(actors, duckShape, stage.atlas.map, stage.atlas.bump, stage.wind), life = new Life(scene, stage.mats.facade), fleet = new Fleet(actors), patches = new Patches(scene), DOWN = new THREE.Vector3(0, -1, 0);
+const nameOf = (d: Duck): string => (d.npc ? (shown.map === MapId.Lab ? labName(d, NAMES[d.id % NAMES.length]!) : NAMES[d.id % NAMES.length]!) : d.tag);
+const city = new CityView(actors, stage.mats), ducks = new DuckView(actors, duckShape, stage.atlas.map, stage.atlas.bump), props = new PropView(actors, duckShape, stage.atlas.map, stage.atlas.bump, stage.wind), life = new Life(scene, stage.mats.facade), fleet = new Fleet(actors), lab = new LabView(scene, stage.mats, duckShape), patches = new Patches(scene), DOWN = new THREE.Vector3(0, -1, 0);
 
 // The menu, and rooms
 let room = "", lastRoom = "", leaving = false, crowd = 0, askedAt = -1000;
@@ -70,7 +72,9 @@ let dressedAt = 0;
 const dress = (d: Duck, now: number) => { const w = wallet.worn; if (now - dressedAt < 300 || SLOTS.every(([s]) => d[s] === w[s])) return; dressedAt = now; d.wear(w.hat, w.face, w.neck, w.back, w.paint, w.trail, w.burst); };
 /** The map this player picked. */
 let picked = testing ? Number(params.get("map") ?? 0) : -1; // tests pick one without the menu
-const wanted = (): number => (picked < 0 ? saved.map : picked);
+/** The next game is Story Mode, whose map nobody picks from the list. */
+let story = false;
+const wanted = (): number => (story ? MapId.Lab : picked < 0 ? saved.map : picked);
 /** Puts the match's map on the screen, and asks the match for the one the player picked. False while there is nothing right to draw. */
 function mapReady(): boolean {
     const lands = sim.entities(Land), now = lands[0]?.map; if (now === undefined) return false;
@@ -118,10 +122,13 @@ const ui: Ui = new Ui({
     offline() { void settle().then(play); }, play() { void play(); },
     leave() { leaving = true; input.release(); audio.playMusic(false); audio.play("leave"); room = ""; void rooms.drop(); Session.leave(); own = true; void Session.start(); ui.setRoom("", 1); history.replaceState(null, "", location.pathname); ui.home(); setTimeout(() => { leaving = false; }, 500); },
     rename, settings: apply, bought() { audio.play("purchase"); }, seat: () => mine()?.seat ?? 0, click() { audio.start(); }, hover() { audio.play("hover"); }, progress: () => sim.status.joinProgress, rooms: () => rooms.list(), touch: () => input.touch,
+    story(on) { story = on; }, again() { storyHud.again(); void play(); },
     /** A touch screen has no R key. Held for a moment, it rebuilds the island. */
     respawn(everyone) { void play(); setTimeout(() => input.press("KeyR"), 150); setTimeout(() => input.lift("KeyR"), everyone ? 2100 : 260); },
 }, new Booth(duckShape, stage.atlas.map, stage.atlas.bump));
-const effects = new Effects(scene, stage.mats.glass, feel, audio, ui, city.seedOf, (id) => { const d = duckOf(id); return d ? nameOf(d) : ""; }, mine, duckOf, (amount) => wallet.earn(amount));
+/** The card at the end of a level. The mode changes first, or letting go of the pointer would pause the game. */
+const storyHud = new StoryHud(document.querySelector<HTMLElement>("#hud")!, input, (score) => { if (ui.mode !== "play") return; ui.finished(score); input.release(); audio.charge(-1); });
+const effects = new Effects(scene, stage.mats.glass, feel, audio, ui, city.seedOf, (id) => { const d = duckOf(id); return d ? nameOf(d) : ""; }, mine, duckOf, (amount) => wallet.earn(amount), (what) => storyHud.heard(what));
 function apply() { input.sensitivity = saved.sensitivity; feel.baseFov = saved.fov; feel.shakeAmount = saved.shake; audio.volumes(saved.effects, saved.music); if (stage.quality !== saved.quality) stage.setQuality(saved.quality); effects.budget = saved.quality === "low" ? 0.35 : saved.quality === "medium" ? 0.75 : 1; }
 save(); apply();
 Session.onDisconnected(({ reason, message }) => {
@@ -136,7 +143,7 @@ let showStats = false; input.onKey = (code) => { if (code === "KeyI" && ui.mode 
 
 // Each frame
 /** Where the menu looks from on each map: how far out, how high, and the height it looks at. */
-const VIEWS: Record<number, readonly [number, number, number]> = { [MapId.City]: [205, 50, 20], [MapId.Keys]: [212, 58, 4], [MapId.Peak]: [205, 52, 16] };
+const VIEWS: Record<number, readonly [number, number, number]> = { [MapId.City]: [205, 50, 20], [MapId.Keys]: [212, 58, 4], [MapId.Peak]: [205, 52, 16], [MapId.Lab]: [128, 50, 2] };
 const times: number[] = [], frames: number[] = [], free = { on: false, blind: false, at: new THREE.Vector3(), to: new THREE.Vector3() };
 const look = new THREE.Vector3(), spot = new THREE.Vector3(), way = new THREE.Vector3(), start = performance.now();
 let satAt = 0;
@@ -146,7 +153,7 @@ const loose = (): Loose[] => { const l: Loose[] = []; for (const p of sim.entiti
 function hints(me: Duck) {
     const hold = me.hold !== null, aim = me.aim, key = (k: string) => (input.touch ? "" : k);
     ui.aim(aim !== null); ui.charge(hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, !hold);
-    if (me.resetTicks > 20) { ui.hint(key("R"), `Rebuilding the island ${Math.min(100, Math.round((me.resetTicks / RESET_TICKS) * 100))}%`); return; }
+    if (me.resetTicks > 20) { ui.hint(key("R"), `Rebuilding the ${ui.rebuilds} ${Math.min(100, Math.round((me.resetTicks / RESET_TICKS) * 100))}%`); return; }
     if (me.state === SEATED) { const off = me.car && narrow(me.car) ? "Get off" : "Get out"; ui.hints(performance.now() - satAt > 7000 ? [] : input.touch ? [["", me.place ? "Riding along" : "Push the stick to its edge to boost"]] : me.place ? [["F", off]] : [["Shift", "Boost"], ["Space", "Drift"], ["Click", me.car?.kind === Kind.Bike ? "Ring" : "Honk"], ["F", off]], true); return; }
     if (me.lift && !hold) { const ride: [string, string] = [key("F"), input.touch ? "" : me.place !== 0 ? "Ride along" : narrow(me.lift) ? "Ride" : "Drive"]; if (ride[1]) { ui.hints(aim ? [ride, [key("E"), aim instanceof Duck ? `Grab ${nameOf(aim)}` : "Grab"]] : [ride]); return; } }
     if (me.state === HELD) ui.hint("", "A duck is holding you"); else if (me.state === RAGDOLL && me.airTicks >= AIR_JUMP_TICKS) ui.hint(key("Space"), input.touch ? "Tap Jump to get up" : "Jump"); else if (hold) ui.hint(me.charge > 0 ? "" : key("Click"), me.charge > 0 ? "" : input.touch ? "" : "Hold to charge a throw");
@@ -164,6 +171,7 @@ function frame() {
     input.shared = list.some((d) => !d.npc && !d.isOwner);
     city.show(sim);
     for (const p of sim.entities(Prop)) if (p.kind === Kind.GiantDuck) city.solids.push({ x: p.position.x, y: p.position.y, z: p.position.z, w: p.size.x * 0.75, h: p.size.y * 0.9, d: p.size.z * 0.75 });
+    ui.rebuilds = shown.map === MapId.Lab ? "lab" : "island"; storyHud.show(sim, playing ? me : undefined, now);
     if (me && playing && me.tag !== saved.name && !testing) rename();
     if (me) dress(me, now);
     document.body.classList.toggle("touch", input.touch); touch.show(me, ui.mode === "play");
@@ -179,6 +187,7 @@ function frame() {
     stage.frame(t, camera.position, look); life.tick(t, camera.position);
     const first = playing && !input.third && !free.on, aim = playing ? (me?.aim ?? null) : null;
     ducks.show(list, dt, t, sim.travel.last, aim instanceof Duck ? aim.id : 0, me && first ? me.id : 0, feel.holdDuck);
+    lab.show(sim, list, ducks, me && first ? me.id : 0, city.solids, t, dt, (at) => effects.smoke(at, 1.6, { x: 0, y: 2, z: 0 }));
     patches.begin();
     for (const d of list) { if (d.state === SEATED) continue; const p = d.position, feet = DUCK_HEIGHT / 2, under = d.grounded ? feet : Math.min(rayTo(city.solids, spot.set(p.x, p.y, p.z), DOWN, 40), Math.max(feet, p.y - bedAt(p.x, p.z))); patches.add(p.x, p.y - under, p.z, under - feet); }
     patches.end();
@@ -192,7 +201,7 @@ function frame() {
     audio.listen(camera); audio.engines(playing ? rolling.map(({ car, speed, slip }) => ({ id: car, at: car.position, look: car.look(), speed, gas: car.gas, boost: car.boost && car.gas > 0, slip, mine: !!sits && me?.car === car })) : []); audio.muffle(stage.under, dt);
     if (playing && me) {
         hints(me); ui.setRoom(room || sim.status.room, list.reduce((n, d) => n + (d.npc ? 0 : 1), 0)); audio.charge(input.enabled ? Math.max(me.hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, 0) || -1 : -1);
-        ui.frame(camera, list.filter((d) => d !== me).map((d) => { spot.set(d.position.x, d.position.y + DUCK_HEIGHT / 2 + 0.4 + riseOf(d.hat) * DRAWN, d.position.z); way.copy(spot).sub(camera.position); const far = way.length(); way.divideScalar(far); return { id: d.id, text: nameOf(d), player: !d.npc, at: spot.clone(), seen: far < (d.npc ? 42 : 150) && rayTo(city.solids, camera.position, way, far) >= far - 0.01, d: far }; }));
+        ui.frame(camera, list.filter((d) => d !== me).map((d) => { spot.set(d.position.x, d.position.y + DUCK_HEIGHT / 2 + 0.4 + riseOf(d.hat) * DRAWN, d.position.z); way.copy(spot).sub(camera.position); const far = way.length(); way.divideScalar(far); return { id: d.id, text: nameOf(d), player: !d.npc, at: spot.clone(), seen: far < (d.npc ? (shown.map === MapId.Lab ? 26 : 42) : 150) && rayTo(city.solids, camera.position, way, far) >= far - 0.01, d: far }; }));
     }
     renderer.info.reset();
     if (!free.blind) stage.render();

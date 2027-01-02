@@ -4,7 +4,8 @@ import { Kit, random, Tile } from "./kit.js";
 // The pieces buildings are made of. A panel is 3 m wide and 3.2 m tall, with its outer face at z = 0.
 // Tint 1 is the building's wall color, and tint 2 its accent.
 export const W = 3, H = 3.2;
-export const enum Style { Glass, White, Shop, Tile, House, Dome, Hut }
+/** As in match/city.ts. Lab is LAB in match/tuning.ts. */
+export const enum Style { Glass, White, Shop, Tile, House, Dome, Hut, Lab = 8 }
 export interface Piece { solid: Kit; glass: Kit; }
 const WHITE = "#f7fbfd", GRAY = "#dce6ec", DARK = "#5b7186", PANE = "#9fdcf7", LEAF = "#5db81e", LIME = "#8fdb2f";
 
@@ -82,6 +83,15 @@ function make(style: Style, role: number, variant: number): Piece {
         if (ground) for (let i = 0; i < 4; i++) k.color(i % 2 ? LEAF : LIME).at(-1.1 + i * 0.72, 0.7 + r() * 0.5, -0.7 - r() * 0.3, (q) => q.ball(0.34 + r() * 0.2, 7, 5, 1.3));
         else k.color(LIME).at(0.3 - r(), 0.55, -0.7, (q) => q.ball(0.5, 7, 5, 0.8));
         if (ground && variant === 1) { k.use(Tile.Plain).color(WHITE, 2).at(0, 1.25, 0.04, (q) => q.soft(1.3, 2.3, 0.12, 0.05)); p.glass.color("#c9f0ff").quad(0, 1.3, 0.11, 0.5, 0, 0, 0, 0.95, 0); }
+        return p;
+    }
+    if (style === Style.Lab) {
+        // White panels with deep seams, which look the same from inside and outside. The lowest have a stripe and a dark foot
+        k.use(Tile.Plaster).color("#dbe5ec").quad(0, H / 2, 0, W / 2, 0, 0, 0, H / 2, 0); k.use(Tile.Plain).color("#ffffff", 1);
+        if (variant === 2) k.at(0, 0.82, 0.02, (q) => q.soft(2.94, 1.5, 0.08, 0.03)).at(0, 2.4, 0.02, (q) => q.soft(2.94, 1.5, 0.08, 0.03));
+        else for (const x of [-0.75, 0.75]) k.at(x, 1.6, 0.02, (q) => q.soft(1.44, 3.1, 0.08, 0.03));
+        if (variant === 3 && !ground) { k.use(Tile.Grille).color("#9fb3c1").at(0.75, 2.3, 0.07, (q) => q.soft(1, 0.8, 0.06, 0.02)); k.use(Tile.Plain); }
+        if (ground) { k.color("#28a8f0").at(0, 1.3, 0.055, (q) => q.box(3, 0.24, 0.04, "b")); k.color(DARK).at(0, 0.15, 0.05, (q) => q.box(3, 0.3, 0.1, "bd")); }
         return p;
     }
     if (style === Style.Hut) {
@@ -163,6 +173,7 @@ export function roof(style: Style, edges: number): Kit {
     if (k) return k;
     k = new Kit();
     const green = style === Style.White || style === Style.House;
+    if (style === Style.Lab) { k.use(Tile.Plain).color("#eef4f7").quad(0, 0.02, 0, 1.5, 0, 0, 0, 0, -1.5); roofs.set(key, k); return k; }
     if (style === Style.Hut) { k.use(Tile.Thatch).color("#ffffff").quad(0, 0.04, 0, 1.5, 0, 0, 0, 0, -1.5); }
     else if (style === Style.Dome) { k.use(Tile.Plain).color("#e9fbff").quad(0, 0.02, 0, 1.5, 0, 0, 0, 0, -1.5); for (const a of [-0.75, 0.75]) k.color(WHITE).at(a, 0.05, 0, (q) => q.box(0.08, 0.1, 3)).at(0, 0.05, a, (q) => q.box(3, 0.1, 0.08)); }
     else k.use(green ? Tile.Turf : Tile.Gravel).color(green ? "#ffffff" : style === Style.Glass ? "#dfeaf1" : "#f3ece2").quad(0, 0.02, 0, 1.5, 0, 0, 0, 0, -1.5);

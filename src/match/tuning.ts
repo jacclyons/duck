@@ -161,3 +161,39 @@ export const RAGDOLL = 1;
 export const HELD = 2;
 /** In a car. */
 export const SEATED = 3;
+
+/** Story Mode's lab. Its walls are buildings of this style, which comes after the styles in city.ts and CHARRED. */
+export const LAB = 8;
+/** The layer of its glass. It stops telekinesis as a wall does, but a throw aims at what is behind it. */
+export const L_GLASS = 64;
+/** The collar holds every throw under this. It cracks a wall, and even a drop from the ceiling doesn't take it to BREAK_SPEED. */
+export const COLLAR_MAX = 48;
+/** How far it lets things rise when they are picked up, instead of HOLD_RISE. In a tank that keeps the crate in view and level with the glass. */
+export const COLLAR_RISE = 2;
+/** What hits glass at least this fast damages it, and from HARD_SPEED on it counts twice. A duck on its feet has to be much faster, so that nobody breaks a tank by sprinting. */
+export const GLASS_SPEED = 14;
+export const GLASS_DUCK = 25;
+export const HARD_SPEED = 32;
+/** What a tank takes. A window takes 1. */
+export const TANK_HP = 2;
+/** What the Dampener takes, from hits of at least DENT_SPEED. */
+export const MACHINE_HP = 6;
+export const DENT_SPEED = 20;
+export const PAY_GLASS = 2;
+export const PAY_TANK = 15;
+export const PAY_MACHINE = 200;
+/** The tanks stand on an arc around the middle of the hall and face it: how far out, how wide, and the height of their floor and their lid. */
+export const TANK_RING = 24;
+export const TANK_R = 3;
+export const TANK_FLOOR = 0.3;
+export const TANK_TOP = 7;
+/** The inside of the hall and of the wing north of it, whose walls are one cell thick. */
+export const HALL_X = 27;
+export const HALL_N = -12;
+export const HALL_S = 30;
+export const WING_X = 18;
+export const WING_N = -39;
+export const ROOF = 12.8;
+/** The Dampener, on its stand. */
+export const MACHINE_Z = -30;
+export const MACHINE_Y = 0.9;

@@ -5,6 +5,7 @@ import type { Words } from "./effects.js";
 import { listing, type OpenRoom } from "./rooms.js";
 import { save, saved } from "./settings.js";
 import { price, Shop } from "./shop.js";
+import type { Score } from "./story.js";
 import { canInstall } from "./touch.js";
 import { money, wallet } from "./wallet.js";
 
@@ -14,6 +15,7 @@ const ICONS = {
     help: `<rect x="40" y="6" width="38" height="36" rx="8" fill="#ffbe00"/><rect x="0" y="50" width="38" height="36" rx="8" fill="#ffbe00" transform="translate(-1)"/><rect x="40" y="50" width="38" height="36" rx="8" fill="#ffbe00"/><rect x="81" y="50" width="38" height="36" rx="8" fill="#ffbe00"/><g fill="#7a4a00" font-family="M PLUS Rounded 1c" font-weight="800" font-size="24" text-anchor="middle"><text x="59" y="33">W</text><text x="18" y="77">A</text><text x="59" y="77">S</text><text x="100" y="77">D</text></g>`,
     thumbs: `<circle cx="42" cy="52" r="34" fill="#dff5ff" stroke="#28a8f0" stroke-width="6"/><circle cx="52" cy="42" r="17" fill="#28a8f0"/><circle cx="99" cy="66" r="17" fill="#ffbe00"/><circle cx="96" cy="25" r="11" fill="#ffbe00"/>`,
     settings: `<path fill="#8fa6b6" d="M52 6h16l3 12 9 4 11-6 11 11-6 11 4 9 12 3v16l-12 3-4 9 6 11-11 11-11-6-9 4-3 12H52l-3-12-9-4-11 6-11-11 6-11-4-9-12-3V50l12-3 4-9-6-11 11-11 11 6 9-4z" transform="translate(8 -2) scale(.87)"/><circle cx="60" cy="48" r="16" fill="#f2f7fa"/>`,
+    story: `<rect x="26" y="4" width="68" height="14" rx="5" fill="#8fa6b6"/><rect x="31" y="18" width="58" height="62" fill="#c9f3ff"/><path d="M47 80V58c0-5-5-8-5-15a14 14 0 0 1 28 0c0 4-2 6-2 9 8 0 13 4 15 10 0 11-5 18-14 18z" fill="#ffc400"/><path d="M43 40l-13 4 12 6z" fill="#ff8a1f"/><circle cx="52" cy="39" r="2.800" fill="#2b2b33"/><path d="M45 56h22" stroke="#3d4d5c" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="57" r="2.400" fill="#ff4f4f"/><path d="M38 18h9L36 80h-5V56z" fill="#fff" opacity=".6"/><path d="M22 80h76l6 14H16z" fill="#5b7186"/><path d="M82 24l-8 12 8 6-6 13" fill="none" stroke="#1a7fc4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`,
     shop: `<path d="M18 44h84v44a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5z" fill="#fff3d0"/><rect x="28" y="54" width="36" height="26" rx="4" fill="#7dd3fc"/><path d="M72 93V58a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v35z" fill="#28a8f0"/><circle cx="78" cy="75" r="2.600" fill="#ffbe00"/><path d="M20 8h80l12 30H8z" fill="#ff5f7a"/><path d="M36 8h16l-3 30H25zM68 8h16l11 30H71z" fill="#ffd3da"/><path d="M8 38h17.300a8.700 9 0 0 1-17.300 0zm34.700 0H60a8.700 9 0 0 1-17.300 0zM77.300 38h17.400a8.700 9 0 0 1-17.400 0z" fill="#ff5f7a"/><path d="M25.300 38h17.400a8.700 9 0 0 1-17.400 0zM60 38h17.300a8.700 9 0 0 1-17.300 0zM94.700 38H112a8.700 9 0 0 1-17.300 0z" fill="#ffd3da"/>`,
     back: `<path d="M14 5l-7 7 7 7"/>`,
 };
@@ -28,6 +30,8 @@ export interface Actions {
     click(): void; hover(): void; progress(): number;
     /** Whether a finger plays. */
     touch(): boolean; respawn(everyone: boolean): void;
+    /** Whether the island behind the menu, and the next game, is the story's. */
+    story(on: boolean): void; again(): void;
 }
 const $ = <T extends Element>(q: string): T => document.querySelector<T>(q)!;
 /** In the order of MapId in the match. */
@@ -47,6 +51,8 @@ export class Ui implements Words {
     private readonly menu = $<HTMLElement>("#menu"); private readonly hud = $<HTMLElement>("#hud");
     private readonly feedList = $<HTMLElement>("#feed"); private readonly words = $<HTMLElement>("#words"); private readonly flashBox = $<HTMLElement>("#flash"); private readonly hintBox = $<HTMLElement>("#hint"); private readonly chargeBox = $<HTMLElement>("#charge"); private readonly cross = $<HTMLElement>("#crosshair"); private readonly markBox = $<SVGElement>("#mark"); private readonly tagBox = $<HTMLElement>("#tags");
     private readonly floating: { e: HTMLElement; at: THREE.Vector3; born: number; tilt: number; paid?: number; since?: number }[] = []; private readonly tags = new Map<number, { e: HTMLElement; text: string }>();
+    /** What holding R rebuilds. */
+    rebuilds: "island" | "lab" = "island";
     private framed = 0; private room = ""; private readonly v = new THREE.Vector3(); private hintText = "";
     private readonly shop: Shop; private shown = wallet.dollars; private picture = { of: "", url: "" };
     constructor(private readonly act: Actions, private readonly booth: Booth) {
@@ -72,11 +78,12 @@ export class Ui implements Words {
         return el("label", { class: "name" }, "Name", input);
     }
     home(why = "") {
-        this.mode = "menu"; this.tagBox.hidden = true;
+        this.mode = "menu"; this.tagBox.hidden = true; this.act.story(false);
         const tile = (text: string, icon: Node, go: () => void, big = false) => el("button", { class: big ? "tile big" : "tile", onclick: go }, icon, el("span", {}, text));
         const shop = tile("Shop", svg(ICONS.shop), () => this.openShop()); shop.classList.add("tall"); shop.append(price(wallet.dollars));
+        const story = tile("Story Mode", svg(ICONS.story), () => this.story()); story.classList.add("story");
         this.show(this.mark0(), ...(why ? [el("p", { class: "why", role: "alert" }, why)] : []),
-            el("div", { class: "tiles" }, tile("New Game", el("img", { src: this.portrait(), alt: "" }), () => this.maps("New Game", "Open a Room", () => void this.newGame(), listing), true), shop, tile("Join", svg(ICONS.join), () => this.joinCard()), tile("Play Offline", svg(ICONS.offline), () => this.maps("Play Offline", "Play", () => this.act.offline())),
+            el("div", { class: "tiles" }, tile("New Game", el("img", { src: this.portrait(), alt: "" }), () => this.maps("New Game", "Open a Room", () => void this.newGame(), listing), true), story, shop, tile("Join", svg(ICONS.join), () => this.joinCard()), tile("Play Offline", svg(ICONS.offline), () => this.maps("Play Offline", "Play", () => this.act.offline())),
                 tile("How to Play", svg(this.act.touch() ? ICONS.thumbs : ICONS.help), () => this.help()), tile("Settings", svg(ICONS.settings), () => this.settings())), this.nameField(), ...(canInstall() ? [el("p", { class: "tip" }, "For full screen, open the Share menu and add DUCK! to your Home Screen")] : []));
     }
     /** The player's duck in what it wears, drawn again only after that changed. */
@@ -93,6 +100,17 @@ export class Ui implements Words {
         const form = el("form", { class: "stack" }, el("div", { class: "maps", role: "radiogroup", "aria-label": "Map" }, ...MAPS.map(one)), ...(list ? [el("label", { class: "open" }, open, "Anyone can join from the room list")] : []), el("button", { class: "btn main", type: "submit" }, go));
         form.addEventListener("submit", (e) => { e.preventDefault(); then(); });
         this.show(this.mark0(), this.card(title, () => this.home(), true, form));
+    }
+    /** The story's levels, of which there is one. The lab shows up behind the menu right away. */
+    private story() {
+        this.act.story(true);
+        this.show(this.mark0(), this.card("Story Mode", () => this.home(), false, el("div", { class: "level" }, el("img", { src: "/maps/3.jpg", alt: "", width: 480, height: 300 }), el("h2", {}, "Containment Breach"), el("p", {}, "You are Subject 1. You live in a tank, and your collar keeps you from throwing anything through a wall. Get out of the lab.")), el("button", { class: "btn main", autofocus: true, onclick: () => this.act.offline() }, "Play")));
+    }
+    /** The end of a level. The game goes on behind it. */
+    finished(score: Score) {
+        this.mode = "pause";
+        this.show(this.card("You got out", null, false, el("dl", { class: "score" }, ...score.rows.flatMap(([name, text]) => [el("dt", {}, name), el("dd", {}, text)]), el("dt", { class: "total" }, "Damage"), el("dd", { class: "total" }, score.total)),
+            el("div", { class: "stack" }, el("button", { class: "btn main", autofocus: true, onclick: () => this.act.play() }, "Keep Wrecking"), el("div", { class: "pair" }, el("button", { class: "btn", onclick: () => this.act.again() }, "Play Again"), el("button", { class: "btn", onclick: () => this.act.leave() }, "Return to Menu")))));
     }
     private async newGame() {
         this.show(this.mark0(), this.card("Opening a room", null, false, el("div", { class: "bar busy" }, el("i", { style: "width:60%" }))));
@@ -148,7 +166,7 @@ export class Ui implements Words {
     }
     pause() {
         this.mode = "pause"; const back = () => this.pause();
-        this.show(this.card("Paused", null, false, el("div", { class: "stack pause" }, el("button", { class: "btn main", autofocus: true, onclick: () => this.act.play() }, "Resume"), el("button", { class: "btn", onclick: () => this.openShop(back) }, "Shop"), ...(this.room ? [el("button", { class: "btn", onclick: () => this.invite("Invite", back) }, "Invite")] : []), ...(this.act.touch() ? [el("button", { class: "btn", onclick: () => this.act.respawn(false) }, "Respawn"), el("button", { class: "btn", onclick: () => this.act.respawn(true) }, "Rebuild the Island")] : []), el("button", { class: "btn", onclick: () => this.help(back) }, "How to Play"), el("button", { class: "btn", onclick: () => this.settings(back) }, "Settings"), el("button", { class: "btn", onclick: () => this.act.leave() }, "Return to Menu"))));
+        this.show(this.card("Paused", null, false, el("div", { class: "stack pause" }, el("button", { class: "btn main", autofocus: true, onclick: () => this.act.play() }, "Resume"), el("button", { class: "btn", onclick: () => this.openShop(back) }, "Shop"), ...(this.room ? [el("button", { class: "btn", onclick: () => this.invite("Invite", back) }, "Invite")] : []), ...(this.act.touch() ? [el("button", { class: "btn", onclick: () => this.act.respawn(false) }, "Respawn"), ...(this.rebuilds === "lab" ? [] : [el("button", { class: "btn", onclick: () => this.act.respawn(true) }, "Rebuild the Island")])] : []), ...(this.rebuilds === "lab" ? [el("button", { class: "btn", onclick: () => this.act.again() }, "Start the Level Over")] : []), el("button", { class: "btn", onclick: () => this.help(back) }, "How to Play"), el("button", { class: "btn", onclick: () => this.settings(back) }, "Settings"), el("button", { class: "btn", onclick: () => this.act.leave() }, "Return to Menu"))));
     }
     lost(code: string, why: string) {
         this.mode = "menu"; this.tagBox.hidden = true;
@@ -167,7 +185,7 @@ export class Ui implements Words {
     charge(part: number, jump: boolean) { this.chargeBox.hidden = part <= 0.02; if (part > 0.02) { (this.chargeBox.firstElementChild as HTMLElement).style.width = `${part * 100}%`; this.chargeBox.classList.toggle("jump", jump); this.chargeBox.classList.toggle("full", part >= 1); } }
     private line(ko: boolean, ...kids: Child[]) { const li = el("li", { class: ko ? "ko" : "" }, ...kids); this.feedList.append(li); while (this.feedList.children.length > 5) this.feedList.firstElementChild!.remove(); setTimeout(() => { li.classList.add("gone"); setTimeout(() => li.remove(), 320); }, 4000); }
     feed(by: string, victim: string, ko: boolean) { this.line(ko, by, el("em", {}, ko ? "OBLITERATED" : "BONKED"), victim); }
-    reset(by: string) { this.line(false, `${by} rebuilt the island`); }
+    reset(by: string) { this.line(false, `${by} rebuilt the ${this.rebuilds}`); }
     mark(ko: boolean) { const m = this.markBox; m.classList.remove("hit", "ko"); void (m as unknown as HTMLElement).getBoundingClientRect(); m.classList.add("hit"); if (ko) m.classList.add("ko"); }
     flash() { if (saved.calm) return; this.flashBox.animate([{ opacity: 0.5 }, { opacity: 0 }], { duration: 250, easing: "ease-out" }); }
     bonk(ko: boolean, at: THREE.Vector3) { if (this.floating.length > 7) this.floating.shift()!.e.remove(); const e = el("b", { class: ko ? "ko" : "" }, ko ? "OBLITERATED" : "BONK!"); this.words.append(e); this.floating.push({ e, at: at.clone(), born: performance.now(), tilt: (Math.random() - 0.5) * 16 }); }

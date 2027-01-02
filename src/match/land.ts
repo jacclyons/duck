@@ -3,7 +3,7 @@ import { Calc } from "./calc.js";
 import { DeckE, IslandE, LandE } from "./entities.js";
 import { SEABED } from "./tuning.js";
 
-export const enum MapId { City, Keys, Peak, Count }
+export const enum MapId { City, Keys, Peak, Lab, Count }
 /** An isle stands on the seabed, and a mound on an isle. The page doesn't draw the hidden ones. */
 export const enum Ground { Isle, Mound, Hidden }
 

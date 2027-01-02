@@ -102,7 +102,7 @@ export class Life {
     }
     /** What this map has of it all. */
     show(map: number) {
-        const city = map === MapId.City, r = random(78), shores = shoresOf(), a = this.shoal.array as Float32Array; this.city.visible = city; this.snow.visible = map === MapId.Peak; this.air.visible = map !== MapId.Peak; this.inPond.value = city ? 16 : 0;
+        const city = map === MapId.City, r = random(78), shores = shoresOf(), a = this.shoal.array as Float32Array; this.city.visible = city; this.snow.visible = map === MapId.Peak; this.air.visible = map !== MapId.Peak && map !== MapId.Lab; this.inPond.value = city ? 16 : 0;
         for (let i = 0; i < a.length / 4; i++) {
             const pond = city && i < 16, c = shores[i % shores.length]!, t = r() * 6.28, d = pond ? 2 + r() * 10 : c.top + 7 + r() * 9;
             a.set([pond ? POND.x : c.x + Math.sin(t) * d, pond ? POND.z : c.z + Math.cos(t) * d, pond ? d : 2 + r() * 3.5, r() * 6.28], i * 4);

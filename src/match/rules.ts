@@ -3,12 +3,14 @@ import { Aircraft } from "./aircraft.js";
 import { Building } from "./building.js";
 import { City } from "./city.js";
 import { Duck } from "./duck.js";
-import { BallE, BalloonE, BlimpE, CarE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, RideE, SectionE } from "./entities.js";
+import { BallE, BalloonE, BlimpE, CarE, ChunkE, DeckE, DuckE, FixtureE, GroundE, IslandE, LandE, MachineE, PaneE, PropE, RideE, SectionE, TankE, TubeE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Keys } from "./keys.js";
+import { Lab } from "./lab.js";
 import { Land, MapId } from "./land.js";
 import { Peak } from "./peak.js";
-import { DUCK_HEIGHT, GRAVITY, NPCS, SEABED } from "./tuning.js";
+import { Story } from "./story.js";
+import { DUCK_HEIGHT, GRAVITY, MACHINE_Z, NPCS, SEABED } from "./tuning.js";
 
 /** The rules of the whole match: who is in it, resets, and what scares the city's ducks. */
 export class Rules extends Simulated {
@@ -43,6 +45,12 @@ export class Rules extends Simulated {
         let players: i32 = 0;
         for (const d of Duck.findAll()) if (!d.npc) players += 1;
         if (players > 1) return;
+        Land.now = map;
+        Rules.rebuild();
+    }
+
+    /** Clears away all there is, and builds the map a tick later. */
+    static rebuild() {
         for (const d of Duck.findAll()) { d.letGo(false); d.aim = null; d.holder = 0; d.standUp(); }
         for (const e of SectionE.findAll()) { e.body.enabled = false; e.section.destroy(); }
         for (const e of ChunkE.findAll()) { e.body.enabled = false; e.chunk.destroy(); }
@@ -57,7 +65,11 @@ export class Rules extends Simulated {
         for (const e of DeckE.findAll()) { e.body.enabled = false; e.deck.destroy(); }
         for (const e of GroundE.findAll()) { e.body.enabled = false; e.destroy(); }
         for (const e of IslandE.findAll()) { e.body.enabled = false; e.destroy(); }
-        Land.now = map;
+        for (const e of FixtureE.findAll()) { e.body.enabled = false; e.fixture.destroy(); }
+        for (const e of TankE.findAll()) { e.body.enabled = false; e.tank.destroy(); }
+        for (const e of TubeE.findAll()) { e.body.enabled = false; e.glass.destroy(); }
+        for (const e of PaneE.findAll()) { e.body.enabled = false; e.glass.destroy(); }
+        for (const e of MachineE.findAll()) { e.body.enabled = false; e.machine.destroy(); }
         Rules.scareTick = 0;
         Rules.buildAt = Match.tick + 1;
     }
@@ -85,9 +97,11 @@ export class Rules extends Simulated {
         GroundE.spawn({ position: new Vec3(0, SEABED - 1, 0), box: { size: new Vec3(6000, 2, 6000) } });
         if (Land.now === MapId.Keys) Keys.build();
         else if (Land.now === MapId.Peak) Peak.build();
+        else if (Land.now === MapId.Lab) Lab.build();
         else City.build();
         City.taken = [];
-        Aircraft.launch();
+        if (Land.now !== MapId.Lab) Aircraft.launch();
+        Story.begin();
     }
 
     @on(Events.PlayerJoined) static join(e: Events.PlayerJoined) {
@@ -102,6 +116,7 @@ export class Rules extends Simulated {
         const id = Rules.nextId;
         Rules.nextId += 1;
         DuckE.spawn({ position: Rules.seatSpot(seat), owner: e.player, duck: { id: id, seat: seat } });
+        Story.seated(seat);
     }
 
     @on(Events.PlayerLeft) static leave(e: Events.PlayerLeft) {
@@ -114,11 +129,13 @@ export class Rules extends Simulated {
 
     /** Where a player starts. The first is in the middle, and the others stand beside them. */
     static seatSpot(seat: i32): Vec3 {
+        if (Land.now === MapId.Lab) return Lab.inTank(seat);
         const step: i32 = Math.floor((seat + 1) / 2);
         return new Vec3((seat % 2 === 0 ? 1 : -1) * step * 2.4, 2, Land.now === MapId.Peak ? 134 : Land.now === MapId.Keys ? 20 : 18);
     }
 
     static flockHome(flock: i32): Vec3 {
+        if (Land.now === MapId.Lab) return flock === 0 ? new Vec3(0, 1.2, 6) : new Vec3(0, 1.2, MACHINE_Z + 4);
         if (Land.now === MapId.Keys) {
             if (flock === 0) return new Vec3(0, 1.2, 9);
             if (flock === 1) return new Vec3(-122, 1.2, -22);
@@ -141,6 +158,7 @@ export class Rules extends Simulated {
     }
 
     static npcSpot(id: i32): Vec3 {
+        if (Land.now === MapId.Lab) return Story.isSubject(id) ? Lab.inTank(id) : Lab.atWork(id);
         const home = Rules.flockHome((id - 1) % 5), a = id * 2.4;
         const r = 9 + (id % 4) * 2.2;
         const x = home.x + Math.sin(a) * r, z = home.z + Math.cos(a) * r;
@@ -162,6 +180,7 @@ export class Rules extends Simulated {
     }
 
     static reset(name: string) {
+        if (Land.now === MapId.Lab) { Rules.rebuild(); View({ verified: true }, () => hooks.worldReset(name)); return; }
         for (const s of SectionE.findAll()) { s.body.enabled = false; s.section.destroy(); }
         for (const b of Building.findAll()) b.repair();
         for (const p of PropE.findAll()) {

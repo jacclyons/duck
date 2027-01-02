@@ -69,6 +69,12 @@ let aniso = 4;
 export const setAniso = (n: number) => { aniso = n; };
 const once = <T>(make: () => T) => { let v: T | undefined; return () => (v ??= make()); };
 export const surfaces = {
+    /** The lab's floor: big pale tiles with thin joints. */
+    lab: once(() => surface(1024, 6, 11, (c, h, s, r) => {
+        c.fillStyle = "#b4c4cf"; c.fillRect(0, 0, s, s); h.fillStyle = "#505050"; h.fillRect(0, 0, s, s); const n = 4, q = s / n;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = 222 + r() * 14; c.fillStyle = `rgb(${v},${v + 7},${v + 11})`; c.fillRect(x * q + 2, y * q + 2, q - 4, q - 4); const t = 120 + r() * 14; h.fillStyle = `rgb(${t},${t},${t})`; h.fillRect(x * q + 3, y * q + 3, q - 6, q - 6); }
+        for (let i = 0; i < 5000; i++) { c.fillStyle = `rgba(${150 + r() * 70},${170 + r() * 60},${190 + r() * 50},.28)`; c.fillRect(r() * s, r() * s, 2, 2); }
+    }, aniso, 0.32, 1, 4)),
     sand: once(() => { const m = surface(512, 6, 1, (c, h, s, r) => { c.fillStyle = "#f9e6b4"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${225 + v * 30},${196 + v * 45},${130 + v * 75},.5)`; c.fillRect(r() * s, r() * s, 1.6, 1.6); } for (let y = 0; y < 12; y++) { h.strokeStyle = "rgba(200,200,200,.35)"; h.lineWidth = 9; h.beginPath(); for (let x = 0; x <= s; x += 8) h.lineTo(x, y * s / 12 + 8 + Math.sin((x / s) * Math.PI * 4 + y) * 6); h.stroke(); } }, aniso, 0.95, 2, 0); caustics(m); return m; }),
     trail: once(() => surface(512, 5, 9, (c, h, s, r) => { c.fillStyle = "#f6e3b8"; c.fillRect(0, 0, s, s); for (let i = 0; i < 9000; i++) { const v = r(); c.fillStyle = `rgba(${222 + v * 33},${196 + v * 44},${146 + v * 70},.6)`; c.beginPath(); c.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); c.fill(); h.fillStyle = `rgba(${v * 255},${v * 255},${v * 255},.4)`; h.beginPath(); h.arc(r() * s, r() * s, 1 + r() * 2.2, 0, 7); h.fill(); } }, aniso, 0.9, 1.5, 2)),
     grass: once(() => surface(1024, 9, 2, (c, h, s, r) => {

@@ -8,7 +8,7 @@ import { hooks } from "./hooks.js";
 import { Kind } from "./kinds.js";
 import { Prop } from "./prop.js";
 import {
-    BREAK_SPEED, CELL, COLLAPSE_DELAY, PAY_CELL, RUBBLE_PER_HIT, STOREY, THROW_MAX, WEAK_STOREY,
+    BREAK_SPEED, CELL, COLLAPSE_DELAY, LAB, PAY_CELL, RUBBLE_PER_HIT, STOREY, THROW_MAX, WEAK_STOREY,
 } from "./tuning.js";
 
 
@@ -128,7 +128,7 @@ export class Building extends Simulated {
                 .add(new Vec3(0, 3 + Math.random() * 6, 0));
             Prop.rubble(spot, fly, this.style, by);
         }
-        this.spill(core, r, by);
+        if (this.style !== LAB) this.spill(core, r, by); // the lab's walls have no rooms in them
 
         const id = this.id, style = this.style;
         View(() => hooks.smash(id, at, way, speed, r, style));

@@ -49,6 +49,12 @@ Without a key the game still works online, with codes and links only.
 
 A blimp flies over every map, and hot-air balloons over the first two. You can stand on them. Throw something at one and it comes down burning, and blows up where it lands. Rebuilding the map brings them back.
 
+## Story Mode
+
+You are Subject 1, an experiment in a telekinesis lab on an island across the water from Duck City. Break out of your tank, wreck the machine that powers your collar, and leave through a wall. For now it has one level, for one player.
+
+`src/match/lab.ts` builds the lab and `src/match/story.ts` has the level's rules. `src/page/story.ts` shows the goals, the voices and the end card, and `src/page/art/lab.ts` draws the tanks and the machine. `node tests/story.mjs` plays it.
+
 ## DuckDollars and the shop
 
 Wrecking things earns DuckDollars:

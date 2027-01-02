@@ -9,7 +9,9 @@ console.log = (...what) => { if (what.some((w) => typeof w === "string" && /^FAI
 /** How high the middle of a duck is above what it stands on: half of DUCK_HEIGHT. */
 export const STAND = 0.9;
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export async function serve(port = 4173) {
+/** PORT takes the place of the test's own port, for when something else has that one. */
+export async function serve(usual = 4173) {
+    const port = Number(process.env.PORT ?? usual);
     process.env.VITE_PURRNET_KEY = ""; // the rooms of a test never show in the real list
     const server = await createServer({ server: { port, strictPort: true, hmr: false, watch: null }, logLevel: "error" });
     await server.listen();

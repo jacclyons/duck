@@ -3,14 +3,17 @@ import { Aircraft } from "./aircraft.js";
 import { Chunk } from "./building.js";
 import { Duck } from "./duck.js";
 import { Car } from "./car.js"; // after the duck, which needs the prop it extends
+import { Glass } from "./glass.js";
+import { Fixture, Tank } from "./lab.js";
 import { Deck, Land } from "./land.js";
+import { Machine } from "./machine.js";
 import { Prop } from "./prop.js";
 import { Ride } from "./ride.js";
 import { Section } from "./section.js";
 import { DUCK_HEIGHT, DUCK_RADIUS } from "./tuning.js";
 
 // Everything that can be thrown is a bullet. Without that, a fast one went through ducks between two ticks
-// Layers are in tuning.ts: ground 1, building 2, prop 4, duck 8, section 16, air 32
+// Layers are in tuning.ts: ground 1, building 2, prop 4, duck 8, section 16, air 32, glass 64
 export const DuckE = defineEntity({
     duck: Duck,
     body: new Physics3D.Body({ type: "dynamic", mass: 1.5, layer: 8, sleeping: false, bullet: true, lockRotationX: true, lockRotationY: true, lockRotationZ: true }),
@@ -98,4 +101,46 @@ export const BalloonE = defineEntity({
     back: new Physics3D.BoxCollider({ size: new Vec3(2.4, 1.2, 0.16), offset: new Vec3(0, -9.3, -1.12), friction: 0.6 }),
     left: new Physics3D.BoxCollider({ size: new Vec3(0.16, 1.2, 2.4), offset: new Vec3(-1.12, -9.3, 0), friction: 0.6 }),
     right: new Physics3D.BoxCollider({ size: new Vec3(0.16, 1.2, 2.4), offset: new Vec3(1.12, -9.3, 0), friction: 0.6 }),
+});
+/** Part of the lab's frame. */
+export const FixtureE = defineEntity({
+    fixture: Fixture,
+    body: new Physics3D.Body({ type: "static", layer: 1 }),
+    box: new Physics3D.BoxCollider({ size: new Vec3(1, 1, 1), friction: 0.6 }),
+});
+/** The floor and the lid of a tank in the lab. */
+export const TankE = defineEntity({
+    tank: Tank,
+    body: new Physics3D.Body({ type: "static", layer: 1 }),
+    base: new Physics3D.HullCollider({ friction: 0.6 }),
+    lid: new Physics3D.HullCollider({ friction: 0.6 }),
+});
+/** A tank's glass: twelve panes around it, as wide as TANK_R and as tall as from TANK_FLOOR to TANK_TOP. */
+export const TubeE = defineEntity({
+    glass: Glass,
+    body: new Physics3D.Body({ type: "static", layer: 64 }),
+    p0: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(0, 0, 3), rotation: Quat.euler(0, 0, 0) }),
+    p1: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(1.5, 0, 2.5981), rotation: Quat.euler(0, 0.5236, 0) }),
+    p2: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(2.5981, 0, 1.5), rotation: Quat.euler(0, 1.0472, 0) }),
+    p3: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(3, 0, 0), rotation: Quat.euler(0, 1.5708, 0) }),
+    p4: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(2.5981, 0, -1.5), rotation: Quat.euler(0, 2.0944, 0) }),
+    p5: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(1.5, 0, -2.5981), rotation: Quat.euler(0, 2.61799, 0) }),
+    p6: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(0, 0, -3), rotation: Quat.euler(0, 3.14159, 0) }),
+    p7: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(-1.5, 0, -2.5981), rotation: Quat.euler(0, 3.66519, 0) }),
+    p8: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(-2.5981, 0, -1.5), rotation: Quat.euler(0, 4.18879, 0) }),
+    p9: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(-3, 0, 0), rotation: Quat.euler(0, 4.71239, 0) }),
+    p10: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(-2.5981, 0, 1.5), rotation: Quat.euler(0, 5.23599, 0) }),
+    p11: new Physics3D.BoxCollider({ size: new Vec3(1.668, 6.7, 0.16), offset: new Vec3(-1.5, 0, 2.5981), rotation: Quat.euler(0, 5.75959, 0) }),
+});
+/** A window of the lab, or a skylight. */
+export const PaneE = defineEntity({
+    glass: Glass,
+    body: new Physics3D.Body({ type: "static", layer: 64 }),
+    box: new Physics3D.BoxCollider({ size: new Vec3(1, 1, 1), friction: 0.3 }),
+});
+/** The Dampener. */
+export const MachineE = defineEntity({
+    machine: Machine,
+    body: new Physics3D.Body({ type: "static", layer: 1 }),
+    box: new Physics3D.BoxCollider({ size: new Vec3(1, 1, 1), friction: 0.6 }),
 });

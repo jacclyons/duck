@@ -10,6 +10,7 @@ const WALLS = [
     ["#dff4fd", "#e9f6fb", "#cfeefb", "#e4f3ff"], ["#ffffff", "#f7fbfd", "#fff7ea", "#f1f7fb"],
     ["#ffd9e6", "#fff0c2", "#cfeffc", "#e3f7c6", "#ffe0c7", "#eadcff"], ["#9fe3f2", "#ffc3d8", "#c8ef9a", "#ffdf8a", "#b9d9ff"],
     ["#ffffff", "#bfeafb", "#ffe7ad", "#ffd1e0", "#d9f5b4"], ["#ffffff"], ["#ffffff"],
+    ["#35302d"], ["#ffffff"],
 ];
 const ACCENTS = ["#1a8ce8", "#ff5fa2", "#8cd600", "#ff8a1f", "#ffbe00", "#22c3c9", "#a66bff"];
 const PAPERS = ["#ffd3e3", "#cdeffc", "#e2f5bd", "#ffeab0", "#e6dcff", "#ffdcc4"];
@@ -21,10 +22,10 @@ export const has = (bits: readonly number[], i: number) => bits.length > 0 && ((
 export interface Shape { nx: number; ny: number; nz: number; style: number; seed: number; }
 interface Look { wall: THREE.Color; accent: THREE.Color; paper: THREE.Color; floor: Tile; paperTile: Tile; }
 export function lookOf(b: { style: number; seed: number }): Look {
-    const walls = WALLS[b.style]!;
+    const walls = WALLS[b.style]!, lab = b.style === Style.Lab;
     return {
         wall: new THREE.Color(walls[b.seed % walls.length]!), accent: new THREE.Color(ACCENTS[(b.seed >> 3) % ACCENTS.length]!),
-        paper: new THREE.Color(PAPERS[(b.seed >> 5) % PAPERS.length]!), floor: [Tile.WoodFloor, Tile.OfficeFloor, Tile.Check][(b.seed >> 2) % 3]!,
+        paper: new THREE.Color(PAPERS[(b.seed >> 5) % PAPERS.length]!), floor: lab ? Tile.Concrete : [Tile.WoodFloor, Tile.OfficeFloor, Tile.Check][(b.seed >> 2) % 3]!,
         paperTile: [Tile.Stripes, Tile.Dots, Tile.Plaster][(b.seed >> 4) % 3]!,
     };
 }
@@ -74,6 +75,7 @@ export class Writer {
 const SIDES = [{ c: -1, s: 0, x: 0, z: -1 }, { c: 1, s: 0, x: 0, z: 1 }, { c: 0, s: -1, x: -1, z: 0 }, { c: 0, s: 1, x: 1, z: 0 }] as const;
 function variantOf(b: Shape, x: number, y: number, z: number, side: number): number {
     const along = side < 2 ? x : z, n = side < 2 ? b.nx : b.nz;
+    if (b.style === Style.Lab) return Math.floor(hash01(b.seed + along * 7 + side, y + 91) * 4);
     if (y === 0) return along === Math.floor(n / 2) ? 1 : 0;                      // the door
     if (b.style === Style.Glass) return (b.seed >> 1) % 3 === 0 && along === (b.seed >> 4) % n ? 3 : (y + along) % 3;
     if (b.style === Style.White) return (b.seed + along) % 3 === 0 ? 1 : (b.seed >> 2) % 2 ? 0 : 3;
@@ -199,6 +201,8 @@ const innerOf = (tile: Tile) => {
     }
     return k;
 };
+/** The inside of a lab's wall: bare concrete and pipes. */
+const bare = once(() => { const k = new Kit(); k.use(Tile.Concrete).color("#c9d4db").quad(0, H / 2, -0.3, -W / 2, 0, 0, 0, H / 2, 0); k.use(Tile.Plain); for (const [x, r, c] of [[-0.9, 0.09, "#ffbe00"], [-0.55, 0.06, "#28a8f0"], [0.8, 0.13, "#8fa6b6"]] as const) k.color(c).bar([x, 0, -0.42], [x, H, -0.42], r, 8); return k; });
 const column = once(() => { const k = new Kit(); k.use(Tile.Concrete).color("#eef3f6").at(0, H / 2 - 0.15, 0, (q) => q.box(0.42, H - 0.3, 0.42, "ud")); return k; });
 /** The torn edge of a slab: a row of concrete teeth with bent steel in it. */
 const torn = [0, 1, 2].map((n) => once(() => {
@@ -240,11 +244,11 @@ export function stampInside(w: Writer, b: Shape, look: Look, broken: readonly nu
         for (let z = 0; z < b.nz; z++) for (let x = 0; x < b.nx; x++) {
             if (gone(x, y, z)) continue;
             const edge = [z === 0, z === b.nz - 1, x === 0, x === b.nx - 1];
-            if (b.style !== Style.Dome) edge.forEach((on, side) => { if (on) { const s = SIDES[side]!; w.stamp(innerOf(look.paperTile), X(x) + (s.x * W) / 2, y * H, Z(z) + (s.z * W) / 2, s.c, s.s, look.paper, null); } });
+            if (b.style !== Style.Dome) edge.forEach((on, side) => { if (on) { const s = SIDES[side]!; w.stamp(b.style === Style.Lab ? bare() : innerOf(look.paperTile), X(x) + (s.x * W) / 2, y * H, Z(z) + (s.z * W) / 2, s.c, s.s, look.paper, null); } });
             if ((x + 1) % 2 === 0 && (z + 1) % 2 === 0) w.stamp(column(), X(x) + W / 2, y * H, Z(z) + W / 2, 1, 0, null, null);
             const i = x + b.nx * (z + b.nz * y), h = hash01(b.seed + i, 77);
             // The match spills some of the rooms at a hole's edge, and those are the ones under 0.45
-            if (h < 0.45 || h > 0.9) continue;
+            if (h < 0.45 || h > 0.9 || b.style === Style.Lab) continue;
             const turn = SIDES[Math.floor(hash01(i, 5) * 4)]!;
             w.stamp(furniture(Math.floor(hash01(b.seed + i, 13) * ROOMS)), X(x), y * H + 0.01, Z(z), turn.c, turn.s, null, null);
         }

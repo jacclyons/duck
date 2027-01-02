@@ -14,13 +14,14 @@ import { Ride } from "./ride.js";
 import { Rides } from "./rides.js";
 import { Thing } from "./thing.js";
 import {
-    AIR_JUMP_TICKS, AWAY_TICKS, BAIL_SPEED, BREAK_KEEP, BREAK_SPEED, CAR_REACH, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
-    HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KNOCK_OVER, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
+    AIR_JUMP_TICKS, AWAY_TICKS, BAIL_SPEED, BREAK_KEEP, BREAK_SPEED, CAR_REACH, CHARGE_TICKS, COLLAR_MAX, COLLAR_RISE, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
+    HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KNOCK_OVER, KO_SPEED, L_BUILDING, L_DUCK, L_GLASS, L_GROUND, L_PROP,
     LAUNCH_DECAY, LAUNCH_LANDING, PAY_AGAIN, PAY_NPC, PAY_PLAYER, PITCH_LIMIT, PIVOT_Y, RAGDOLL, RAGDOLL_BOUNCE, RAGDOLL_DRAG, RAGDOLL_SLOW, RAGDOLL_TICKS, RESET_TICKS,
     SEABED, SEATED, SPRINT, SWEEP_SPEED, SWIM, SWIM_GRIP, SWIM_HOP, SWIM_SPRINT, SWIM_UP, TELEJUMP_FORWARD, TELEJUMP_MAX, TELEJUMP_MIN, TELEJUMP_UP, THIRD_Y, THIRD_Z, THROW_CONVERGES, THROW_MAX,
     THROW_MIN, WALK, WALKING, WATER_Y, WHEEL_STEP,
 } from "./tuning.js";
 import { Rules } from "./rules.js";
+import { Story } from "./story.js";
 
 /** A player's duck, or one of the city's. */
 export class Duck extends Thing {
@@ -329,7 +330,8 @@ export class Duck extends Thing {
 
     /** Charges a telekinetic jump while its keys are held. Gives its upward speed on the tick it goes off, and 0 on every other. */
     private bigJump(sprint: boolean, jump: boolean): f32 {
-        if (jump && (sprint || this.jumpCharge > 0)) {
+        if (Story.damped) this.jumpCharge = 0; // a collar allows an ordinary jump and no more
+        if (jump && (sprint || this.jumpCharge > 0) && !Story.damped) {
             this.jumpCharge = Math.min(CHARGE_TICKS, this.jumpCharge + 1);
             return 0;
         }
@@ -454,7 +456,8 @@ export class Duck extends Thing {
     /** What the crosshair is on. A player in the line of fire wins over an object in front of them. */
     private look(from: Vec3, way: Vec3): Thing | null {
         const to = from.add(way.scale(GRAB_RANGE));
-        const wall = Physics3D.raycast(from, to, { ignore: this, mask: L_BUILDING | L_GROUND });
+        // Nothing is in reach behind glass, or nobody in a tank would need what is in it
+        const wall = Physics3D.raycast(from, to, { ignore: this, mask: L_BUILDING | L_GROUND | L_GLASS });
         const reach = wall === null ? GRAB_RANGE : wall.fraction * GRAB_RANGE;
         // The boxes are bigger than the ducks, which makes them easy to grab
         let best: Thing | null = null;
@@ -492,7 +495,7 @@ export class Duck extends Thing {
         what.blame(this.owner);
         const at = what.position;
         this.holdDistance = Calc.clamp(at.distance(this.position), HOLD_MIN, HOLD_MAX);
-        let rise: f32 = HOLD_RISE;
+        let rise: f32 = Story.damped ? COLLAR_RISE : HOLD_RISE;
         if (what instanceof Duck) {
             if (!what.npc) rise = HOLD_RISE_PLAYER;
             what.state = HELD;
@@ -518,11 +521,12 @@ export class Duck extends Thing {
 
     private launchHeld(what: Thing, from: Vec3, way: Vec3) {
         const part = Math.min(1, this.charge / CHARGE_TICKS);
-        const speed = THROW_MIN + part * (THROW_MAX - THROW_MIN);
+        const speed = THROW_MIN + part * ((Story.damped ? COLLAR_MAX : THROW_MAX) - THROW_MIN);
         let aim = way;
         if (THROW_CONVERGES) {
             let point = from.add(way.scale(200));
-            for (const hit of Physics3D.raycastAll(from, point, { ignore: this })) {
+            // Through the lab's glass, which a throw goes through too
+            for (const hit of Physics3D.raycastAll(from, point, { ignore: this, mask: ~L_GLASS })) {
                 if (hit.entity === what) continue;
                 point = hit.point;
                 break;
@@ -776,7 +780,7 @@ export class Duck extends Thing {
         const shore = Land.inland(at), inward = new Vec3(shore.x, 0, shore.z), atSea = shore.y < 0;
         if ((Match.tick + this.id * 5) % 12 === 0 && !this.paused) {
             // A longer look would take the slope of a hill for a wall
-            const wall = Physics3D.raycast(at, at.add(this.way.scale(2)), { ignore: this, mask: L_BUILDING | L_PROP | L_GROUND });
+            const wall = Physics3D.raycast(at, at.add(this.way.scale(2)), { ignore: this, mask: L_BUILDING | L_PROP | L_GROUND | L_GLASS });
             if (wall !== null) {
                 // It hops onto the pier, and goes around what stands there
                 if (this.swimming) return this.leave(this.way.scale(this.pace), SWIM_HOP);

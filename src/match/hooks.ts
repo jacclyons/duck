@@ -32,4 +32,10 @@ export const hooks = {
     door(_at: Vec3, _mine: boolean, _into: boolean, _style: number): void {},
     honk(_at: Vec3, _style: number): void {},
     worldReset(_name: string): void {},
+    /** Something hits a tank in the lab, and its glass holds. */
+    chip(_at: Vec3, _speed: number): void {},
+    /** Glass in the lab breaks. The look is a Pane, and for a tank the place is its middle. */
+    pane(_at: Vec3, _way: Vec3, _speed: number, _size: Vec3, _look: number): void {},
+    /** The Dampener is hit, and can take this much more. */
+    dent(_at: Vec3, _speed: number, _left: number): void {},
 };

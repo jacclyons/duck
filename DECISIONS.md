@@ -73,6 +73,20 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **Snowballs fall apart** when they hit hard. They come back with everything else when somebody rebuilds the map.
 - **The menu shows the picked map itself** behind the cards. A switch takes 0.15 to 0.3 s, and the last picture stays until the new map is ready.
 
+## Story Mode
+
+- **The story's lab is a fourth map**, and its level is a few extra rules in `story.ts`. So throwing, breaking, rollback and joining work there as everywhere else. The list under **New Game** doesn't show it, and the story never changes which map is picked there.
+- **It is ready for co-op.** Eight tanks stand in the hall, one for each seat. A player starts in the tank with their seat's number and color, and a city duck is the experiment in every tank without a player. When somebody joins, the duck that had their tank becomes one of the staff. Only a menu that opens a room is missing.
+- **The collar, the machine that powers it and the end belong to everyone.** The machine frees all of them at once, and the level ends when every player is outside.
+- **The collar holds a throw at 48 m/s**, under the 55 that breaks a wall. Walls still crack, so a player sees that they could break. Big jumps don't charge with it on.
+- **With the collar on, things rise 2 m when picked up, not 5.** At 5 the crate hung under the tank's lid, out of view. A throw then came down on the glass at a steep angle, and often only cracked it.
+- **A tank's glass takes two hits, or one at 32 m/s.** A tap of the mouse button cracks it and a charged throw breaks it, which teaches the throw.
+- **Telekinesis doesn't reach through glass.** When it did, E in the tank took a desk in the hall, and nobody had a reason to touch the crate.
+- **The duck starts looking slightly down**, with the crosshair on the crate.
+- **There is no way to lose.** The level has no health and no timer, and the end card counts the time and the damage. Holding R starts it over.
+- **The walls are buildings of a style of their own, `LAB`**, one cell thick. So they break and collapse like a house, but have no doors, windows or furniture.
+- **A tank's floor and lid, and its glass, are two entities**, or breaking the glass would take the floor along.
+
 ## The blimp and the balloons
 
 - **They are in the match** (`src/match/aircraft.ts`), and only their flames, smoke and burning skin are on the page. They used to be decoration that the page moved by its own clock, so each player saw them somewhere else.

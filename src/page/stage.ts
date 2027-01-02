@@ -6,6 +6,7 @@ import { WATER_Y } from "../match/tuning.js";
 import { makeGround, setAniso } from "./art/ground.js";
 import { makeIsles } from "./art/isles.js";
 import { random } from "./art/kit.js";
+import { makeLab } from "./art/lab.js";
 import { type Cone, type Plank, setLand, shown, wind } from "./art/land.js";
 import { snowy } from "./art/panels.js";
 import { makeSky, makeWater, setSky, SUN } from "./art/sky.js";
@@ -106,7 +107,7 @@ export class Stage {
         let g = this.grounds.get(map);
         if (!g) {
             const group = new THREE.Group(), { facade } = this.mats;
-            g = { group, tick: map === MapId.Keys ? void makeIsles(group, facade, cones, planks) : map === MapId.Peak ? void makeSnow(group, facade, cones) : makeGround(group, facade) };
+            g = { group, tick: map === MapId.Keys ? void makeIsles(group, facade, cones, planks) : map === MapId.Peak ? void makeSnow(group, facade, cones) : map === MapId.Lab ? void makeLab(group, cones) : makeGround(group, facade) };
             this.grounds.set(map, g); this.scene.add(group);
         }
         g.group.visible = true; this.lit.value = t.lamps; this.water.grow(t); this.dive(this.under);

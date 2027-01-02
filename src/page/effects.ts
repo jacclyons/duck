@@ -3,7 +3,8 @@ import { Style } from "../match/city.js";
 import type { Car } from "../match/car.js";
 import type { Duck } from "../match/duck.js";
 import { hooks } from "../match/hooks.js";
-import { DUCK_HEIGHT, KO_SPEED, RAGDOLL, WATER_Y } from "../match/tuning.js";
+import { Pane } from "../match/glass.js";
+import { DUCK_HEIGHT, KO_SPEED, LAB, RAGDOLL, WATER_Y } from "../match/tuning.js";
 import { lookOf } from "./art/buildings.js";
 import { bedAt } from "./art/land.js";
 import type { Audio } from "./audio.js";
@@ -13,6 +14,8 @@ import { Bit, Debris, Look, Particles, Ribbons, rnd, Shape } from "./particles.j
 import { CYAN, Telekinesis } from "./telekinesis.js";
 
 type At = { x: number; y: number; z: number };
+/** What comes out of the lab's walls. */
+const CONCRETE = ["#dbe5ec", "#c9d4db", "#eef4f7", "#aebcc6"].map((c) => new THREE.Color(c));
 /** What the effects ask the HUD for. */
 export interface Words { bonk(ko: boolean, at: THREE.Vector3): void; feed(by: string, victim: string, ko: boolean): void; reset(by: string): void; mark(ko: boolean): void; flash(): void; paid(amount: number, at: THREE.Vector3): void }
 
@@ -43,7 +46,7 @@ export class Effects {
     private heldBefore = false; private stepped = 0;
     /** How much small debris the quality setting allows. */
     budget = 1;
-    constructor(scene: THREE.Object3D, glass: THREE.Material, private readonly feel: Feel, private readonly audio: Audio, private readonly words: Words, private readonly seedOf: (id: number) => number, private readonly nameOf: (id: number) => string, private readonly me: () => Duck | undefined, private readonly duckOf: (id: number) => Duck | undefined, private readonly earn: (amount: number) => void) {
+    constructor(scene: THREE.Object3D, glass: THREE.Material, private readonly feel: Feel, private readonly audio: Audio, private readonly words: Words, private readonly seedOf: (id: number) => number, private readonly nameOf: (id: number) => string, private readonly me: () => Duck | undefined, private readonly duckOf: (id: number) => Duck | undefined, private readonly earn: (amount: number) => void, private readonly heard: (what: "chip" | "window" | "skylight" | "crack" | "dent") => void = () => {}) {
         this.dust = new Particles(scene, 1400, Look.Dust); this.glow = new Particles(scene, 700, Look.Spark); this.drops = new Particles(scene, 900, Look.Drop); this.stars = new Particles(scene, 700, Look.Star); this.bubbles = new Particles(scene, 500, Look.Bubble); this.fire = new Particles(scene, 1100, Look.Fire); this.shapes = new Particles(scene, 900, Look.Shape);
         this.debris = new Debris(scene, 620, glass); this.ribbons = new Ribbons(scene); this.tele = new Telekinesis(scene, this.ribbons, this.glow, this.drops); this.flair = new Flair(this.shapes, this.fire, this.glow, this.ribbons);
         this.listen();
@@ -95,7 +98,7 @@ export class Effects {
         h.land = (at, speed, mine) => { if (speed < 11) return; audio.play("land", { ...(mine ? {} : { at }), volume: Math.min(1.3, speed / 22) }); this.roll(at, 0.8, Math.min(16, speed * 0.5), 3 + speed * 0.12, 0.7, 0.7); if (mine && speed > 18) feel.hit(Math.min(0.4, speed * 0.012)); };
         h.impact = (at, speed, mass) => { const d = this.near(at); if (d > 130) return; audio.play("impact", { at, volume: Math.min(1.3, speed / 35), rate: 1.25 - Math.min(0.5, mass * 0.08) }); if (speed > 9) this.puff(at, Math.min(14, speed * 0.28), 0.4, 2 + speed * 0.07, 0.5 + mass * 0.08, 0.7); };
         h.crack = (at, speed, style) => {
-            audio.play("glass", { at }); this.puff(at, 10, 1.6, 4, 1, 1);
+            if (style === LAB) this.heard("crack"); audio.play(style === LAB ? "impact" : "glass", { at }); this.puff(at, 10, 1.6, 4, 1, 1);
             const look = lookOf({ style, seed: 1 }); this.bits(style === Style.Glass || style === Style.Dome ? Bit.Shard : Bit.Tile, Math.round(16 * this.budget), at, 2.6, { x: 0, y: 0, z: 0 }, speed * 0.16, 0.22, style === Style.Glass || style === Style.Dome ? GLASS : [look.wall, ...WHITE]);
             feel.hit(0.12 * Math.max(0, 1 - this.near(at) / 40));
         };
@@ -108,6 +111,7 @@ export class Effects {
             if (style === Style.Glass) { this.bits(Bit.Shard, n(290), at, radius, way, speed * 0.34, 0.55, GLASS); this.bits(Bit.Brick, n(46), at, radius * 0.8, way, speed * 0.3, 0.3, WHITE); this.glitter(at, radius, 70, 2.1); }
             else if (style === Style.White) { this.bits(Bit.Brick, n(170), at, radius, way, speed * 0.3, 0.44, [look.wall, ...WHITE]); this.bits(Bit.Shard, n(90), at, radius, way, speed * 0.32, 0.4, GLASS); this.glitter(at, radius, 26); }
             else if (style === Style.Tile) { this.bits(Bit.Tile, n(230), at, radius, way, speed * 0.32, 0.34, wall); this.bits(Bit.Brick, n(50), at, radius * 0.8, way, speed * 0.3, 0.34, WHITE); this.bits(Bit.Shard, n(60), at, radius, way, speed * 0.3, 0.35, GLASS); this.glitter(at, radius, 20); }
+            else if (style === LAB) { this.bits(Bit.Brick, n(230), at, radius, way, speed * 0.32, 0.5, CONCRETE); this.bits(Bit.Tile, n(90), at, radius, way, speed * 0.34, 0.42, WHITE); this.glitter(at, radius, 16); }
             else if (style === Style.Dome) { this.bits(Bit.Shard, n(260), at, radius, way, speed * 0.32, 0.55, GLASS); this.bits(Bit.Leaf, n(110), at, radius, way, speed * 0.22, 0.4, GREEN); this.glitter(at, radius, 70, 2.1); }
             else { this.bits(Bit.Splinter, n(150), at, radius, way, speed * 0.33, 0.5, [...wall, ...WOOD]); this.bits(Bit.Brick, n(80), at, radius, way, speed * 0.3, 0.36, wall); this.bits(Bit.Shard, n(60), at, radius, way, speed * 0.3, 0.35, GLASS); this.glitter(at, radius, 18); }
             this.bits(Bit.Paper, n(style === Style.Glass || style === Style.White ? 70 : 34), at, radius * 0.8, way, speed * 0.22, 0.32, [C("#ffffff"), C("#fdfdfd"), look.paper, look.accent]);
@@ -149,6 +153,16 @@ export class Effects {
         h.paid = (to, amount, at) => { if (this.me()?.id !== to) return; this.earn(amount); audio.play("coins", { volume: Math.min(1.5, 0.6 + amount / 120) }); words.paid(amount, new THREE.Vector3(at.x, at.y - 0.5, at.z)); }; // under the BONK!, which starts a meter above
         h.door = (at, mine, into, style) => { audio.door(at, into, style); if (mine) feel.hit(0.04); };
         h.honk = (at, look) => audio.honk(at, look);
+        h.chip = (at, speed) => { this.heard("chip"); audio.play("glass", { at, volume: 1.2, rate: 0.8 }); audio.play("impact", { at, volume: 1, rate: 0.7 }); this.bits(Bit.Shard, Math.round(22 * this.budget), at, 0.8, { x: 0, y: 0, z: 0 }, 6 + speed * 0.1, 0.2, GLASS); this.glitter(at, 0.8, 10, 0.8); feel.hit(0.25 * Math.max(0, 1 - this.near(at) / 40)); };
+        h.pane = (at, way, speed, size, look) => {
+            const tank = look === Pane.Tank, b = this.budget, d = this.near(at), wide = tank ? 3 : 1.6; if (!tank) this.heard(look === Pane.Window ? "window" : "skylight");
+            audio.play("shatter", { at, volume: tank ? 1.3 : 0.9, rate: tank ? 0.85 : 1.15 }); audio.play("glass", { at }); feel.hit((tank ? 0.55 : 0.3) * Math.max(0, 1 - d / 60));
+            // A tank's glass stands in a ring, and falls where it stood
+            if (tank) for (let i = 0; i < 12; i++) { const a = i * 0.5236, out = { x: Math.sin(a), y: 0.15, z: Math.cos(a) }; for (const y of [-2, 0, 2]) this.bits(Bit.Shard, Math.round(13 * b), { x: at.x + out.x * 3, y: at.y + y, z: at.z + out.z * 3 }, 1.1, out, 9, 0.5, GLASS); }
+            else this.bits(Bit.Shard, Math.round(110 * b), at, Math.min(2.6, Math.max(size.x, size.z) * 0.45), way, 4 + speed * 0.3, 0.42, GLASS);
+            this.glitter(at, wide, tank ? 90 : 34, 1.8); this.puff(at, tank ? 16 : 7, wide, 6, 1.2, 0.6, 1, [C("#ffffff"), C("#dff6ff")], 0.5);
+        };
+        h.dent = (at, speed, left) => { this.heard("dent"); audio.play("impact", { at, volume: 1.3, rate: 0.6 }); audio.play("ignite", { at, volume: 0.5, rate: 1.5 }); this.embers(at, 26 + speed * 0.5, 13); this.bits(Bit.Splinter, Math.round(14 * this.budget), at, 0.7, { x: 0, y: 1, z: 0 }, 9, 0.3, SOOT); this.puff(at, 8, 0.6, 5, 1, 0.6); if (left < 3) this.blaze(at, 9, 0.7, 5, 1.1, 0.5); feel.hit(0.35 * Math.max(0, 1 - this.near(at) / 60)); };
         h.worldReset = (name) => { this.sites = []; this.debris.clear(); words.reset(name); audio.play("city_reset"); };
     }
 

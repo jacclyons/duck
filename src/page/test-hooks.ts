@@ -1,13 +1,15 @@
 // Only loaded by the dev server with ?test in the address. The published build doesn't have it.
 import type { Simulation } from "@purrnet/three";
+import { StoryStatics } from "../game/game.js";
 import { Aircraft } from "../match/aircraft.js";
 import { Building } from "../match/building.js";
 import { Duck } from "../match/duck.js";
-import { CarE, ChunkE, RideE, SectionE } from "../match/entities.js";
+import { CarE, ChunkE, MachineE, PaneE, RideE, SectionE, TankE, TubeE } from "../match/entities.js";
 import { Kind } from "../match/kinds.js";
 import { Land } from "../match/land.js";
 import { Prop } from "../match/prop.js";
 import { Rules } from "../match/rules.js";
+import { Story } from "../match/story.js";
 import { FIRST_Y, PIVOT_Y } from "../match/tuning.js";
 import { bedAt } from "./art/land.js";
 import type { PlayerInput } from "./input.js";
@@ -47,6 +49,9 @@ export function installTestHooks(sim: Simulation, input: PlayerInput, times: num
         },
         /** The map the match has, or -1 while it is built. */
         map: () => sim.entities(Land)[0]?.map ?? -1,
+        /** Story Mode: its state, and what still stands. */
+        story: () => { const s = sim.single(StoryStatics)!; return { damped: s.damped, startedAt: s.startedAt, freedAt: s.freedAt, doneAt: s.doneAt, panes: s.panes, tanks: s.tanks, tubes: sim.entities(TubeE).map(({ glass: g }) => ({ seat: g.seat, hp: g.hp })), glass: sim.entities(PaneE).length, machine: sim.entities(MachineE)[0]?.machine.hp ?? 0, tankAt: sim.entities(TankE).map(({ tank: k }) => ({ seat: k.seat, at: v(k.position) })) }; },
+        again: () => Story.again(),
         /** Picks a map as the menu does. */
         choose: (map: number) => { pick(map); Rules.choose(map); },
         takeTimes: () => times.splice(0),
