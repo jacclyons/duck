@@ -11,12 +11,12 @@ const CHROME = "#dfe8ee", CREAM = "#fff3da", RUBBER = "#2b3540", DARK = "#33414f
 /** Where the wheels are in the body, and how round their arches are. */
 const AXLES = [1.3, -1.25] as const, AXLE_Y = -0.37, ARCH = 0.45;
 
-type Along = (z: number) => number;
+export type Along = (z: number) => number;
 /** A balloon around z: how wide and how high it is along its length, how square its ends are (n) and how square it is across (e). */
-interface Hull { at: number; long: number; n: number; e: number; wide: Along; mid: Along; top: Along; low: Along; flare?: number }
+export interface Hull { at: number; long: number; n: number; e: number; wide: Along; mid: Along; top: Along; low: Along; flare?: number }
 
-const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const pow = (v: number, p: number) => Math.sign(v) * Math.abs(v) ** p;
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const pow = (v: number, p: number) => Math.sign(v) * Math.abs(v) ** p;
 const taper = (h: Hull, z: number) => Math.max(0, 1 - Math.min(1, Math.abs((z - h.at) / h.long)) ** h.n) ** (1 / h.n);
 /** How far the fenders stand out around the wheels. */
 const fender = (h: Hull, y: number, z: number) => h.flare ? AXLES.reduce((s, a) => s + h.flare! * Math.exp(-((Math.max(0, Math.hypot(z - a, y - AXLE_Y) - ARCH) / 0.26) ** 2)), 0) : 0;
@@ -48,7 +48,7 @@ function stick(k: Kit, h: Hull, x: number, y: number, way: 1 | -1, draw: (k: Kit
 }
 
 /** The hull's skin. keep says which part of it there is, by where it is along and around. */
-function skin(k: Kit, h: Hull, o: { around?: number; gap?: number; grow?: number; arches?: boolean; cuts?: readonly number[]; keep?: (z: number, a: number) => boolean } = {}) {
+export function skin(k: Kit, h: Hull, o: { around?: number; gap?: number; grow?: number; arches?: boolean; cuts?: readonly number[]; keep?: (z: number, a: number) => boolean } = {}) {
     const around = o.around ?? 32, gap = o.gap ?? 0.1, grow = o.grow ?? 0, zs: number[] = [], flat = h.long * 0.86;
     for (let z = -flat; z < flat - 1e-6; z += gap) zs.push(z);
     zs.push(flat); for (const f of [0.9, 0.935, 0.962, 0.981, 0.993, 0.9995]) { zs.push(h.long * f); zs.unshift(-h.long * f); }
@@ -75,7 +75,7 @@ function skin(k: Kit, h: Hull, o: { around?: number; gap?: number; grow?: number
     }
 }
 /** A round bar along a line. */
-function tube(k: Kit, line: readonly THREE.Vector3[], r: number, closed = false, sides = 6) {
+export function tube(k: Kit, line: readonly THREE.Vector3[], r: number, closed = false, sides = 6) {
     const n = line.length, rows: number[][] = [], up = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
         const way = line[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!.clone().sub(line[closed ? (i + n - 1) % n : Math.max(0, i - 1)]!).normalize();
@@ -87,7 +87,7 @@ function tube(k: Kit, line: readonly THREE.Vector3[], r: number, closed = false,
     for (let i = 0; i < (closed ? n : n - 1); i++) for (let j = 0; j < sides; j++) { const a = rows[i]!, b = rows[(i + 1) % n]!; k.face(a[j]!, b[j]!, b[j + 1]!, a[j + 1]!); }
     if (!closed) for (const e of [0, n - 1]) { const p = line[e]!; k.at(p.x, p.y, p.z, (q) => q.ball(r, sides, 4)); }
 }
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** The loop on the hull's top around an opening. */
 const ring = (h: Hull, z: number, long: number, wide: number, lift: number, e = 2.8, n = 44): THREE.Vector3[] => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, x = wide * pow(Math.cos(a), 2 / e), at = z + long * pow(Math.sin(a), 2 / e); return V(x, topAt(h, x, at) + lift, at); });
@@ -101,7 +101,7 @@ function lining(k: Kit, h: Hull, z: number, long: number, wide: number) {
     }
 }
 
-const even = (v: number): Along => () => v;
+export const even = (v: number): Along => () => v;
 const BODY: Record<Look, Hull> = {
     [Look.Bubble]: { at: 0, long: 2.1, n: 2.9, e: 2.3, wide: even(0.9), mid: even(-0.12), top: (z) => mix(0.36, 0.32, step(0.4, 1.6, z)), low: even(-0.5), flare: 0.19 },
     [Look.Egg]: { at: 0, long: 2.1, n: 3.3, e: 2.6, wide: even(0.94), mid: even(-0.1), top: even(0.3), low: even(-0.5), flare: 0.13 },

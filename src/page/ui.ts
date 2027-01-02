@@ -33,13 +33,13 @@ const $ = <T extends Element>(q: string): T => document.querySelector<T>(q)!;
 /** In the order of MapId in the match. */
 const MAPS = [["Duck City", "Towers, a park and a beach"], ["Sunset Keys", "Islands joined by bridges"], ["Mount Waddle", "A peak and a frozen lake"]] as const;
 const KEYS: [string[], string][] = [
-    [["W", "A", "S", "D"], "Walk, or swim where you look"], [["Shift"], "Sprint"], [["Space"], "Jump, or swim up"], [["Shift", "Space"], "Hold for a big jump"], [["E"], "Grab"], [["Click"], "Hold, then let go to throw"], [["F"], "Get into a car, or out"], [["Shift"], "Boost a car"], [["Space"], "Drift a car"],
+    [["W", "A", "S", "D"], "Walk, or swim where you look"], [["Shift"], "Sprint"], [["Space"], "Jump, or swim up"], [["Shift", "Space"], "Hold for a big jump"], [["E"], "Grab"], [["Click"], "Hold, then let go to throw"], [["F"], "Drive a car, bus, scooter or bike"], [["Shift"], "Boost while you drive"], [["Space"], "Drift while you drive"],
     [["Right click"], "Drop"], [["Wheel"], "Push or pull what you hold"], [["P"], "Change the camera"], [["1", "2", "3", "4", "5"], "Emotes"], [["R"], "Respawn"], [["R"], "Hold to rebuild the island"],
 ];
 /** The same for a touch screen. */
 const TOUCHES: [string[], string][] = [
     [["Left thumb"], "Walk, or swim where you look"], [["To the edge"], "Sprint"], [["Drag"], "Look around"], [["Jump"], "Jump, or swim up"], [["Big jump"], "Hold, then let go"], [["Grab"], "Pick up what you look at"],
-    [["Throw"], "Hold, drag to aim, let go"], [["Drop"], "Let go of it"], [["+", "-"], "Push or pull it"], [["Drive"], "Get into a car, or out"], [["Pause"], "Respawn, or rebuild"],
+    [["Throw"], "Hold, drag to aim, let go"], [["Drop"], "Let go of it"], [["+", "-"], "Push or pull it"], [["Drive"], "Drive a car or bus"], [["Ride"], "Ride a scooter or bike"], [["Pause"], "Respawn, or rebuild"],
 ];
 
 export class Ui implements Words {

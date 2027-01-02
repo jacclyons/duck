@@ -37,7 +37,7 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **Cars are an entity of their own, `CarE`.** Cheetah wants a car's wheels named in `defineEntity`, and the 1,250 other props shouldn't carry four wheels each. `Car` extends `Prop`, so a car can still be grabbed, thrown and wrecked like before, also with ducks in it.
 - **Springs, wheels and brakes are scaled to a mass of 6 and a gravity of 32.** Cheetah's defaults are for 1,500 kg.
 - **A seated duck has no collider and goes where its car goes.** So it can't be hit by its own car, and blocks nothing. The page draws it in the seat from the car's own place, at 74% of its size, or its head would go through the roof.
-- **The first to get in drives, and three more can ride.** A car on its roof hops back onto its wheels after 50 ticks, but only with a driver.
+- **The first to get in drives, and three more can ride** in a car, seven in a bus and one on two wheels. A car on its roof hops back onto its wheels after 50 ticks, but only with a driver.
 - **A driven car doesn't slow down when it hits a duck.** A thrown one loses 75% there, which would have stopped every drive at the first duck.
 - **It tears posts and trees loose from 7 m/s, and goes through walls from 30**, which takes a boost. At 11, a flagpole stopped it dead in the city's slow corners.
 - **A crash at 32 m/s throws everyone out**, and so does the sea.
@@ -46,6 +46,20 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **The engines are made by the page, not read from files**, because their pitch has to follow the car. The four nearest run at once.
 - **Measured** on January 1, 2027, with 27 parked cars in the city: 12 more draw calls (234 to 315 in three views), 13% more triangles, and no change in match time that stands out from the noise (2.9 to 3.0 ms before and after, in a headless Chrome).
 - **A full room pays a little for them.** With eight players, match time went from about 8.3 to 9.9 ms running and from 8.8 to 11.4 wrecking, on average over two runs before and three after. The runs overlap, so the size is uncertain. Standing didn't change. The likely cause is that a third of what `tests/eight.mjs` throws are cars, and an awake car now has four wheels to work out. That wasn't tested by itself.
+
+## The bus, the scooter and the bicycle
+
+- **With somebody on it, each is the same entity as a car.** `Rides.build` spawns `CarE` with other boxes, wheels and springs, so everything that holds for a car holds for them too: seats, grabbing, throwing, crashes, other maps.
+- **A parked one is only a box**, like any other loose thing (`RideE`). A body with wheels costs time on every tick, also asleep, and a city has over 50 of these. `Rides.use` swaps in the one with wheels when somebody gets on, and `Rides.leave` swaps the box back once it has stood still for 40 ticks without anybody. The page draws the wheels of a parked one itself. A parked car keeps its wheels.
+- **What is spawned in a tick can't be read until the next one.** So a duck that gets on holds still for that one tick, and the ride it got on counts as fading, so that no second duck gets on it too.
+- **Two wheels are four.** Each pair stands 34 cm apart, and the page draws one wheel between them. With a rider, `Car.balance` keeps it upright.
+- **In the match a scooter stays upright, and only the page leans it.** The lean changes nothing that decides the game, so it isn't simulated. `src/page/sway.ts` also seats the riders along with it.
+- **A rider has a box only while somebody rides.** Otherwise a parked bicycle would be as tall as a duck.
+- **On two wheels a crash at 15 m/s throws you off**, and at 32 in a car or a bus. Small loose things don't, or every cone would.
+- **A bus goes through walls from 21 m/s**, a car from 30, since a bus is heavier and never gets to 30. Two wheels don't get through with their rider.
+- **What counts as standing still is measured in `Car.rested`**, not left to the body's own sleep. On wheels this close together some two-wheelers rocked a hair each tick for ever and never slept.
+- **A bicycle has no engine**, so it ticks, rings a bell, and leaves soap bubbles in a boost where the others leave flames.
+- **Measured:** the bus does 18.5 m/s (27 boosted), the scooter 24.5 (34) and the bicycle 18 (25). With eight players in one room the match takes as long as it did before there were rides: 8.9 and 9.2 ms a tick while all run around, against 8.7 and 9.3, in two runs each.
 
 ## The maps
 

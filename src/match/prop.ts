@@ -4,10 +4,11 @@ import {
 import { Building, Chunk } from "./building.js";
 import { Calc } from "./calc.js";
 import { Duck } from "./duck.js";
-import { BallE, CarE, PropE } from "./entities.js";
+import { BallE, PropE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Kind, Kinds } from "./kinds.js";
 import { Land } from "./land.js";
+import { Rides } from "./rides.js";
 import { Thing } from "./thing.js";
 import {
     BREAK_KEEP, BREAK_SPEED, CRACK_SPEED, HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX_SPEED, HOLD_RATE, L_BUILDING, L_PROP, PAY_ROOT, RUBBLE_CAP,
@@ -52,12 +53,8 @@ export class Prop extends Thing {
                 prop: { kind: kind, size: size, home: at, homeTurn: spin, extra: extra, born: Match.tick, punch: snow ? 0.95 : 0.85 },
             }).prop;
         }
-        if (kind === Kind.Car) {
-            return CarE.spawn({
-                position: at, rotation: spin, body: { mass: Kinds.massOf(kind), asleep: !extra },
-                car: { kind: kind, size: size, home: at, homeTurn: spin, extra: extra, born: Match.tick, punch: Kinds.punchOf(kind) },
-            }).car;
-        }
+        if (kind === Kind.Car) return Rides.build(kind, at, spin, at, spin, extra);
+        if (Rides.is(kind)) return Rides.park(kind, at, spin, at, spin, extra, !extra);
         return PropE.spawn({
             position: at, rotation: spin, body: { mass: Kinds.massOf(kind), asleep: !extra }, box: { size: size },
             prop: { kind: kind, size: size, home: at, homeTurn: spin, extra: extra, born: Match.tick, punch: Kinds.punchOf(kind) },
@@ -230,7 +227,7 @@ export class Prop extends Thing {
         if (building !== null) building.smash(hit.point, v.scale(1 / speed), speed, this.punch, this.culprit());
         if (this.kind === Kind.WaterTank) this.burst(at);
         if (this.kind === Kind.Snowball) this.splat(at);
-        if (this.kind === Kind.Car) this.wreck = 2;
+        if (this.kind === Kind.Car || this.kind === Kind.Bus) this.wreck = 2;
         return v.scale(BREAK_KEEP);
     }
 
@@ -267,7 +264,7 @@ export class Prop extends Thing {
             const mass = Kinds.massOf(this.kind);
             View(() => hooks.impact(at, speed, mass));
         }
-        if (this.kind === Kind.Car && speed > 16) this.wreck = Math.max(this.wreck, speed > 30 ? 2 : 1);
+        if ((this.kind === Kind.Car || this.kind === Kind.Bus) && speed > 16) this.wreck = Math.max(this.wreck, speed > 30 ? 2 : 1);
         if (this.kind === Kind.WaterTank && speed > 24) this.burst(body.position);
         if (this.kind === Kind.Snowball && speed > 20) this.splat(body.position);
         if (other instanceof Duck) {

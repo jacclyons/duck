@@ -29,6 +29,7 @@ import { PropView } from "./page/props.js";
 import { listing, RoomList, wantsListing, type OpenRoom } from "./page/rooms.js";
 import { save, saved } from "./page/settings.js";
 import { Stage } from "./page/stage.js";
+import { narrow, sway } from "./page/sway.js";
 import type { Loose } from "./page/telekinesis.js";
 import { installed, TouchControls } from "./page/touch.js";
 import { Ui } from "./page/ui.js";
@@ -146,8 +147,8 @@ function hints(me: Duck) {
     const hold = me.hold !== null, aim = me.aim, key = (k: string) => (input.touch ? "" : k);
     ui.aim(aim !== null); ui.charge(hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, !hold);
     if (me.resetTicks > 20) { ui.hint(key("R"), `Rebuilding the island ${Math.min(100, Math.round((me.resetTicks / RESET_TICKS) * 100))}%`); return; }
-    if (me.state === SEATED) { ui.hints(performance.now() - satAt > 7000 ? [] : input.touch ? [["", me.place ? "Riding along" : "Push the stick to its edge to boost"]] : me.place ? [["F", "Get out"]] : [["Shift", "Boost"], ["Space", "Drift"], ["Click", "Honk"], ["F", "Get out"]], true); return; }
-    if (me.lift && !hold) { const ride: [string, string] = [key("F"), input.touch ? "" : me.place === 0 ? "Drive" : "Ride along"]; if (ride[1]) { ui.hints(aim ? [ride, [key("E"), aim instanceof Duck ? `Grab ${nameOf(aim)}` : "Grab"]] : [ride]); return; } }
+    if (me.state === SEATED) { const off = me.car && narrow(me.car) ? "Get off" : "Get out"; ui.hints(performance.now() - satAt > 7000 ? [] : input.touch ? [["", me.place ? "Riding along" : "Push the stick to its edge to boost"]] : me.place ? [["F", off]] : [["Shift", "Boost"], ["Space", "Drift"], ["Click", me.car?.kind === Kind.Bike ? "Ring" : "Honk"], ["F", off]], true); return; }
+    if (me.lift && !hold) { const ride: [string, string] = [key("F"), input.touch ? "" : me.place !== 0 ? "Ride along" : narrow(me.lift) ? "Ride" : "Drive"]; if (ride[1]) { ui.hints(aim ? [ride, [key("E"), aim instanceof Duck ? `Grab ${nameOf(aim)}` : "Grab"]] : [ride]); return; } }
     if (me.state === HELD) ui.hint("", "A duck is holding you"); else if (me.state === RAGDOLL && me.airTicks >= AIR_JUMP_TICKS) ui.hint(key("Space"), input.touch ? "Tap Jump to get up" : "Jump"); else if (hold) ui.hint(me.charge > 0 ? "" : key("Click"), me.charge > 0 ? "" : input.touch ? "" : "Hold to charge a throw");
     else if (aim) ui.hint(key("E"), aim instanceof Duck ? `Grab ${nameOf(aim)}` : input.touch ? "" : "Grab"); else ui.hint("", "");
 }
@@ -169,7 +170,7 @@ function frame() {
     // A phone that can't keep up gets simpler graphics, once
     if (saved.auto && playing && saved.quality !== "low" && frames.length === 240 && now > paceAt) { paceAt = now + 5000; if (now - playedAt > 6000 && frames.reduce((a, b) => a + b, 0) / 240 > 22) { saved.quality = "low"; save(); apply(); } }
     const cars = sim.entities(CarE), rolling = cars.filter((e) => e.car.driven).map((e) => ({ car: e.car, speed: e.engine.speed, slip: Math.max(...[e.frontLeft, e.frontRight, e.rearLeft, e.rearRight].map((w) => { const h = w.groundHit(); return h ? Math.max(Math.abs(h.sidewaysSlip), e.car.drift ? 0.4 : 0) : 0; })) }));
-    const sits = me?.state === SEATED; if (sits && !input.seated) satAt = now; input.seat(sits); document.body.classList.toggle("driving", sits);
+    sway(cars, dt); const sits = me?.state === SEATED; if (sits && !input.seated) satAt = now; input.seat(sits); document.body.classList.toggle("driving", sits);
     if (me && playing) { feel.follow(me, input, input.third, input.idle, dt); }
     if (me && playing && !free.on) feel.place(camera, me, input.third, input.yaw, input.pitch, city.solids, dt, t);
     else if (!free.on) { const a = t * 0.03 - 0.75, [far, high, to] = VIEWS[shown.map] ?? VIEWS[0]!; camera.position.set(Math.sin(a) * far, high + Math.sin(t * 0.11) * 8, Math.cos(a) * far); camera.lookAt(0, to, 0); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); } }

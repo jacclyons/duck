@@ -6,11 +6,12 @@ import { Chunk } from "./building.js";
 import { Calc } from "./calc.js";
 import { Controls } from "./controls.js";
 import { hooks } from "./hooks.js";
-import { CarE } from "./entities.js";
-import { Kind, Kinds } from "./kinds.js";
+import { Kinds } from "./kinds.js";
 import { Land } from "./land.js";
 import { Prop } from "./prop.js";
 import { Car } from "./car.js";
+import { Ride } from "./ride.js";
+import { Rides } from "./rides.js";
 import { Thing } from "./thing.js";
 import {
     AIR_JUMP_TICKS, AWAY_TICKS, BAIL_SPEED, BREAK_KEEP, BREAK_SPEED, CAR_REACH, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
@@ -87,7 +88,7 @@ export class Duck extends Thing {
     car: Car | null = null;
     place: i32 = 0;
     /** The car it would get into now. */
-    lift: Car | null = null;
+    lift: Ride | null = null;
     /** Set to put it somewhere at its next step, out of a car. */
     leaving = false;
     outAt = Vec3.zero;
@@ -166,14 +167,15 @@ export class Duck extends Thing {
         Prop.make(kind, new Vec3(x, y, z), 0, true).shove(new Vec3(vx, vy, vz));
     }
 
-    /** For the tests and the console: puts a new car somewhere, turned and rolled, and this duck in it. */
-    @dev @command @withOwnership park(x: number, y: number, z: number, turn: number, roll: number) {
-        const at = new Vec3(x, y + 0.76, z), spin = Quat.euler(0, turn, 0);
+    /** For the tests and the console: puts a new car, or another ride, somewhere, turned and rolled, and this duck in it. */
+    @dev @command @withOwnership park(x: number, y: number, z: number, turn: number, roll: number, kind: i32) {
+        if (!Rides.is(kind)) return;
+        // The last one would be in the way
+        const last = this.car;
+        if (last !== null && last.extra) last.destroy();
+        const at = new Vec3(x, y + Kinds.sizeOf(kind).y * 0.5 + 0.01, z), spin = Quat.euler(0, turn, 0);
         this.standUp();
-        this.climbIn(CarE.spawn({
-            position: at, rotation: roll === 0 ? spin : spin.mul(Quat.euler(0, 0, roll)), body: { mass: Kinds.massOf(Kind.Car) },
-            car: { kind: Kind.Car, size: Kinds.sizeOf(Kind.Car), home: at, homeTurn: spin, extra: true, born: Match.tick, punch: Kinds.punchOf(Kind.Car) },
-        }).car);
+        this.climbIn(Rides.build(kind, at, roll === 0 ? spin : spin.mul(Quat.euler(0, 0, roll)), at, spin, true), Rides.look(kind, at));
     }
 
     /** For the tests and the console: makes a thing of a kind and holds it. */
@@ -241,7 +243,8 @@ export class Duck extends Thing {
         this.lift = this.state === WALKING ? this.carHere() : null;
         if (this.lift !== null) this.place = this.lift.freeSeat();
         if (input.use && this.lift !== null) {
-            this.climbIn(this.lift);
+            const style = this.lift.look();
+            this.climbIn(this.lift.wheels(), style);
             this.fired = input.fire;
             return;
         }
@@ -261,14 +264,12 @@ export class Duck extends Thing {
     }
 
     /** The nearest car with a free seat, if its side is within reach. */
-    private carHere(): Car | null {
-        let best: Car | null = null;
+    private carHere(): Ride | null {
+        let best: Ride | null = null;
         let near: f32 = CAR_REACH;
-        for (const c of Car.findAll()) {
-            const to = this.position.sub(c.position);
-            if (to.lengthSq() > 30 || !c.open()) continue;
-            const at = c.rotation.inverse().rotate(to);
-            const far = new Vec3(Math.max(0, Math.abs(at.x) - 0.95), Math.max(0, Math.abs(at.y) - 1), Math.max(0, Math.abs(at.z) - 2)).length();
+        for (const c of Ride.findAll()) {
+            if (this.position.sub(c.position).lengthSq() > 45 || !c.open()) continue; // a bus reaches 4 m from its middle
+            const far = c.reach(this.position);
             if (far >= near || c.freeSeat() < 0) continue;
             near = far;
             best = c;
@@ -276,7 +277,8 @@ export class Duck extends Thing {
         return best;
     }
 
-    private climbIn(car: Car) {
+    /** The car may be new, and then nothing can be read from it until the next tick. */
+    private climbIn(car: Car, style: i32) {
         const at = this.position;
         this.letGo(false);
         this.car = car;
@@ -290,24 +292,24 @@ export class Duck extends Thing {
         this.jumpCharge = 0;
         this.emote = 0;
         this.swimming = false;
-        View(() => hooks.door(at, this.isOwner, true));
+        View(() => hooks.door(at, this.isOwner, true, style));
     }
 
     /** Gets out on the side it sits on, or wherever there is room. Out of a fast car it tumbles. */
     climbOut() {
         const car = this.car;
         if (car === null) { this.standUp(); return; }
-        const side: f32 = this.place % 2 === 0 ? 1 : -1, along: f32 = this.place < 2 ? 0.1 : -0.8;
-        let spot = car.position.add(new Vec3(0, 2.1, 0));
+        const side: f32 = this.place % 2 === 0 ? 1 : -1, along: f32 = Rides.seat(car.kind, this.place).z;
+        let spot = car.position.add(new Vec3(0, Rides.top(car.kind), 0));
         for (let i: i32 = 0; i < 2; i++) {
             const way = car.rotation.rotate(new Vec3(i === 0 ? side : -side, 0, 0)), flat = new Vec3(way.x, 0, way.z);
             if (flat.lengthSq() < 0.3) continue; // it lies on its side
-            const at = car.position.add(car.rotation.rotate(new Vec3(0, 0, along))).add(flat.normalized().scale(1.65)).add(new Vec3(0, 0.35, 0));
+            const at = car.position.add(car.rotation.rotate(new Vec3(0, 0, along))).add(flat.normalized().scale(car.size.x * 0.5 + 0.65)).add(new Vec3(0, 1.1 - car.size.y * 0.5, 0));
             if (Physics3D.overlap(new Physics3D.SphereCollider({ radius: 0.42 }), at, { mask: L_BUILDING | L_PROP | L_GROUND }).length > 0) continue;
             spot = at;
             break;
         }
-        const speed = car.pre;
+        const speed = car.pre, style = car.look();
         this.standUp();
         this.outAt = spot;
         this.leaving = true;
@@ -315,7 +317,7 @@ export class Duck extends Thing {
             this.fallOver();
             this.shove(speed.scale(0.8).add(spot.sub(car.position).normalized().scale(4)).add(new Vec3(0, 4, 0)));
         } else this.launch = new Vec3(speed.x, 0, speed.z);
-        View(() => hooks.door(spot, this.isOwner, false));
+        View(() => hooks.door(spot, this.isOwner, false, style));
     }
 
     /** Not in a car any more, wherever it is. */
@@ -546,8 +548,9 @@ export class Duck extends Thing {
 
     fallOver() {
         const car = this.car;
-        if (car !== null) {
-            this.outAt = car.position.add(new Vec3(0, 2.1, 0));
+        if (car !== null && !car.alive) this.standUp();
+        else if (car !== null) {
+            this.outAt = car.position.add(new Vec3(0, Rides.top(car.kind), 0));
             this.leaving = true;
             this.standUp();
         }
@@ -603,6 +606,10 @@ export class Duck extends Thing {
             const car = this.car;
             if (car === null) { this.standUp(); return; }
             body.gravityScale = 0;
+            if (!car.alive) { // it's made in this very tick, and has no place yet
+                body.velocity = Vec3.zero;
+                return;
+            }
             body.position = car.seat(this.place);
             body.velocity = car.pre;
             body.rotation = Quat.identity;

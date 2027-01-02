@@ -3,7 +3,8 @@ import type { Simulation } from "@purrnet/three";
 import { Aircraft } from "../match/aircraft.js";
 import { Building } from "../match/building.js";
 import { Duck } from "../match/duck.js";
-import { CarE, ChunkE, SectionE } from "../match/entities.js";
+import { CarE, ChunkE, RideE, SectionE } from "../match/entities.js";
+import { Kind } from "../match/kinds.js";
 import { Land } from "../match/land.js";
 import { Prop } from "../match/prop.js";
 import { Rules } from "../match/rules.js";
@@ -26,13 +27,15 @@ export function installTestHooks(sim: Simulation, input: PlayerInput, times: num
         buildings: () => sim.entities(Building).map((b) => ({ id: b.id, at: v(b.position), n: [b.nx, b.ny, b.nz], style: b.style, broken: [...b.broken], cracked: [...b.cracked], version: b.version })),
         counts: () => ({ chunks: sim.entities(ChunkE).length, sections: sim.entities(SectionE).length, props: sim.entities(Prop).length, extras: sim.entities(Prop).filter((p) => p.extra).length, awake: sim.entities(Prop).filter((p) => p.moving).length, buildings: sim.entities(Building).length }),
         crafts: () => sim.entities(Aircraft).map((a) => ({ blimp: a.blimp, style: a.style, at: v(a.position), speed: v(a.speed), turn: [a.rotation.x, a.rotation.y, a.rotation.z, a.rotation.w], litAt: a.litAt, gone: a.gone, mid: v(a.mid), round: a.round })),
-        cars: () => sim.entities(CarE).map(({ car: c, frontLeft: a, frontRight: b, rearLeft: e, rearRight: f, engine, body }) => ({ at: v(c.position), home: v(c.home), turn: [c.rotation.x, c.rotation.y, c.rotation.z, c.rotation.w], speed: engine.speed, driven: c.driven, pre: v(c.pre), holder: c.holder, wreck: c.wreck, wet: c.wet, look: c.look(), asleep: body.asleep, ground: [a, b, e, f].map((w) => w.isGrounded), slip: [a, b, e, f].map((w) => w.groundHit()?.sidewaysSlip ?? 0), wheels: [a, b, e, f].map((w) => v(w.worldPose().position)) })),
+        cars: () => [...sim.entities(CarE).map(({ car: c, frontLeft: a, frontRight: b, rearLeft: e, rearRight: f, engine, body }) => ({ kind: c.kind, size: v(c.size), at: v(c.position), home: v(c.home), turn: [c.rotation.x, c.rotation.y, c.rotation.z, c.rotation.w], speed: engine.speed, driven: c.driven, pre: v(c.pre), holder: c.holder, wreck: c.wreck, wet: c.wet, look: c.look(), asleep: body.asleep, ground: [a, b, e, f].map((w) => w.isGrounded), slip: [a, b, e, f].map((w) => w.groundHit()?.sidewaysSlip ?? 0), wheels: [a, b, e, f].map((w) => v(w.worldPose().position)) })),
+            // The parked ones, which have no wheels in the match
+            ...sim.entities(RideE).map(({ ride: c, body }) => ({ kind: c.kind, size: v(c.size), at: v(c.position), home: v(c.home), turn: [c.rotation.x, c.rotation.y, c.rotation.z, c.rotation.w], speed: 0, driven: false, pre: v(c.pre), holder: c.holder, wreck: c.wreck, wet: c.wet, look: c.look(), asleep: body.asleep, ground: [], slip: [], wheels: [] }))],
         chunks: () => sim.entities(ChunkE).map((c) => ({ at: v(c.body.position), size: v(c.box.size) })),
         warp: (x: number, y: number, z: number) => mine()!.warp(x, y, z),
         toss: (x: number, y: number, z: number, who = mine()!.id) => mine()!.toss(who, x, y, z),
         give: (kind: number) => mine()!.give(kind),
-        /** Sits down at the wheel of a new car. A turn of 0 faces +z and a quarter turn faces +x. */
-        park: (x: number, y: number, z: number, turn = 0, roll = 0) => mine()!.park(x, y, z, turn, roll),
+        /** Sits down at the wheel of a new car, or of another kind of ride. A turn of 0 faces +z and a quarter turn faces +x. */
+        park: (x: number, y: number, z: number, turn = 0, roll = 0, kind: number = Kind.Car) => mine()!.park(x, y, z, turn, roll, kind),
         /** Throws a new thing of a kind from a place at a speed. */
         peltAt: (kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number) => mine()!.pelt(kind, x, y, z, vx, vy, vz),
         /** Turns to face a point, from the pivot its grab ray starts at. */

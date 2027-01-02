@@ -1,9 +1,11 @@
-// Cars: getting in and out, how fast they go, what they run into, the sea, lying on the roof, and a second player beside the driver.
+// Cars: getting in and out, how fast they go, what they run into, the sea, lying on the roof, and a second player beside the driver. Then the bus, the scooter and the bicycle.
 import { launch, open, serve, wait } from "./lib.mjs";
 
 const errors = [], results = [], server = await serve(4231), browser = await launch(), EAST = Math.PI / 2;
 /** The long road north of the plaza, clear of the cars at its curb. */
 const ROAD = [-100, 0.1, -19.4, EAST, 0];
+/** Another long road, as wide as a bus, and a run of 42 m that ends at a wall. */
+const LANE = [-90, 0.1, 20.5, EAST, 0], WALL = [-57, 0.1, 78, EAST, 0], KINDS = { bus: 49, scooter: 10, bike: 54 };
 const check = (name, ok, got) => results.push(`${ok ? "ok  " : "FAIL"} ${name}: ${JSON.stringify(got)}`);
 const shots = process.env.SHOTS, shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/drive-${name}.png` }); };
 async function start(name, more = "") {
@@ -24,7 +26,7 @@ const most = (page, what, ms) => page.evaluate(async ([what, ms]) => { const f =
 const flat = (v) => Math.hypot(v[0], v[2]);
 
 async function doors() {
-    const page = await start("doors"), c = (await page.evaluate(() => window.cars()))[0], [, y, , w] = c.turn, a = 2 * Math.atan2(y, w), left = [Math.cos(a), -Math.sin(a)];
+    const page = await start("doors"), c = (await page.evaluate(() => window.cars())).find((k) => k.kind === 11), [, y, , w] = c.turn, a = 2 * Math.atan2(y, w), left = [Math.cos(a), -Math.sin(a)];
     await page.evaluate(([x, z]) => window.warp(x, 1.3, z), [c.at[0] + left[0] * 1.9, c.at[2] + left[1] * 1.9]); await wait(600);
     check("beside a parked car a prompt offers to drive", (await me(page)).lift && (await page.textContent("#hint")).includes("Drive"), await page.textContent("#hint"));
     await page.keyboard.press("KeyF"); await wait(500); let m = await me(page);
@@ -38,8 +40,8 @@ async function doors() {
     check("a car on its roof gets back onto its wheels", before < -0.8 && (await page.evaluate(() => window.upright())) > 0.9, [before, await page.evaluate(() => window.upright())].map((n) => +n.toFixed(2)));
     await page.evaluate(() => window.input.press("KeyR")); await wait(1800); await page.evaluate(() => window.input.lift("KeyR")); await wait(600); m = await me(page);
     check("rebuilding the island takes the duck out of its car", m.state === 0 && m.place === -1, m.state);
-    await page.evaluate(() => { const c = window.cars()[0].at; window.park(c[0], 0.1, c[2] + 8, 0, 0); }); await wait(300); await page.evaluate(() => window.choose(1)); await page.waitForFunction(() => window.map() === 1, null, { timeout: 8000 }); await wait(900); m = await me(page);
-    check("so does another map", m.state === 0 && m.place === -1 && (await page.evaluate(() => window.cars().length)) === 1, [m.state, m.at.map(Math.round)]);
+    await page.evaluate(() => { const c = window.cars().find((k) => k.kind === 11).at; window.park(c[0], 0.1, c[2] + 8, 0, 0); }); await wait(300); await page.evaluate(() => window.choose(1)); await page.waitForFunction(() => window.map() === 1, null, { timeout: 8000 }); await wait(900); m = await me(page);
+    check("so does another map", m.state === 0 && m.place === -1 && (await page.evaluate(() => window.cars().filter((k) => k.kind === 11).length)) === 1, [m.state, m.at.map(Math.round)]);
     await page.close();
 }
 async function road() {
@@ -106,8 +108,52 @@ async function together() {
         check("and thrown, and both worlds still have the same hash", Math.hypot(m.at[0] + 100, m.at[2] + 19.4) > 8 && last[0] === last[1], [m.state, m.at.map(Math.round), ...last]);
     } finally { await other.close(); }
 }
-const parts = { doors, road, crash, together }, only = process.argv.slice(2);
-try { await Promise.all(Object.entries(parts).filter(([n]) => !only.length || only.includes(n)).map(([n, f]) => f().catch((e) => results.push(`FAIL ${n} stopped: ${e.message.split("\n")[0]}`)))); } finally {
+/** What else can be driven: the way onto it, how fast it goes, whether it stays upright, and what a wall does to it. */
+const ride = (name, words, speeds, boosts) => async () => {
+    const page = await start(name), kind = KINDS[name]; await wait(1500); const all = await page.evaluate((k) => window.cars().filter((c) => c.kind === k), kind); let hint = "", c;
+    for (c of all.slice(0, 8)) { const [x, y, z, w] = c.turn, a = Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), out = c.size[0] / 2 + 0.8; await page.evaluate(([x, y, z]) => window.warp(x, y, z), [c.at[0] + Math.cos(a) * out, 1.3, c.at[2] - Math.sin(a) * out]); await wait(450); hint = await page.textContent("#hint"); if (hint.includes(words[0])) break; }
+    check(`${name}: a parked one stands upright and offers a ride`, hint.includes(words[0]) && Math.abs(1 - 2 * (c.turn[0] ** 2 + c.turn[2] ** 2)) > 0.99 && c.asleep, [all.length, hint, c.asleep]);
+    const count = () => page.evaluate((k) => window.cars().filter((c) => c.kind === k).length, kind), were = await count();
+    await page.evaluate(() => { const from = window.mine().at; window.strayed = 0; const look = () => { const m = window.mine().at; window.strayed = Math.max(window.strayed, Math.hypot(m[0] - from[0], m[2] - from[2])); window.watching = requestAnimationFrame(look); }; look(); });
+    await page.keyboard.press("KeyF"); await wait(500); const strayed = await page.evaluate(() => { cancelAnimationFrame(window.watching); return window.strayed; }); check(`${name}: the duck goes straight to its seat`, strayed < 5, strayed);
+    let m = await me(page); hint = await page.textContent("#hint"); check(`${name}: F gets on, in front`, m.state === 3 && m.place === 0 && hint.includes(words[1]), [m.state, hint]); await shot(page, `${name}-on`);
+    // A parked one is a box. It gets its wheels when somebody gets on, and is a box again after they leave it
+    let it = await car(page); const moved = Math.hypot(...it.at.map((v, i) => v - c.at[i])); check(`${name}: it got its wheels where it stood`, it.kind === kind && it.wheels.length === 4 && moved < 0.25 && (await count()) === were, [it.wheels.length, +moved.toFixed(3), were, await count()]);
+    await page.keyboard.press("KeyF"); await wait(2200); it = await page.evaluate(([x, z, k]) => window.cars().filter((c) => c.kind === k).sort((a, b) => Math.hypot(a.at[0] - x, a.at[2] - z) - Math.hypot(b.at[0] - x, b.at[2] - z))[0], [c.at[0], c.at[2], kind]);
+    check(`${name}: left alone it is a parked one again`, it.wheels.length === 0 && it.asleep && Math.hypot(...it.at.map((v, i) => v - c.at[i])) < 0.4 && it.home.every((v, i) => Math.abs(v - c.home[i]) < 0.01) && (await count()) === were, [it.wheels.length, it.asleep, it.at, c.at, await count()]); await shot(page, `${name}-left`);
+    await park(page, ...LANE, kind); await down(page, "KeyW"); let top = await most(page, "window.car().speed", 2600); await shot(page, `${name}-road`); check(`${name}: its speed`, top > speeds[0] && top < speeds[1], top);
+    await down(page, "KeyD"); const low = -(await most(page, "-window.upright()", 500)); await shot(page, `${name}-turn`); await up(page, "KeyD", "KeyW"); check(`${name}: it stays upright in a turn`, low > 0.93, low);
+    await park(page, ...LANE, kind); await down(page, "KeyW", "ShiftLeft"); top = await most(page, "window.car().speed", 2000); await shot(page, `${name}-boost`); check(`${name}: with a boost`, top > boosts[0] && top < boosts[1], top); await up(page, "KeyW", "ShiftLeft");
+    await park(page, 21, 0.3, 40, 0, Math.PI / 2, kind); await wait(2400); const stands = await page.evaluate(() => window.upright()); check(`${name}: lying on its side it gets up again`, stands > 0.95, +stands.toFixed(2));
+    await page.keyboard.press("KeyF"); await wait(700); m = await me(page); check(`${name}: F gets off, onto the ground`, m.state === 0 && m.grounded && m.place === -1, m.at);
+    // A bus at full speed goes through a wall like a car does, and a wall throws a rider off
+    // A duck may walk in the way, so it may take another try
+    let broken = 0;
+    for (let i = 0; i < 3; i++) {
+        const sum = () => page.evaluate(() => window.buildings().reduce((n, b) => n + b.broken.length, 0)), before = await sum(); await park(page, ...WALL, kind); await down(page, "KeyW", "ShiftLeft"); await wait(name === "bike" ? 3000 : 2600); await shot(page, `${name}-wall`); await up(page, "KeyW", "ShiftLeft");
+        broken = (await sum()) - before; m = await me(page); if (name === "bus" ? broken > 1 : m.place === -1) break; await page.waitForFunction(() => window.mine().state !== 1, null, { timeout: 7000 });
+    }
+    check(name === "bus" ? "bus: it goes through a wall with its driver" : `${name}: a wall throws its rider off`, name === "bus" ? broken > 1 && m.place === 0 : m.place === -1, [broken, m.state, m.place, m.at.map(Math.round)]);
+    await page.close();
+};
+/** Two on a scooter and two in a bus, over the network. */
+async function pillion() {
+    const other = await launch();
+    try {
+        const host = await start("host2", "&host"); await host.waitForFunction(() => window.sim.status.room, null, { timeout: 15000 }); const code = await host.evaluate(() => window.sim.status.room);
+        const guest = await open(other, `${server.url}?test&join=${code}`, errors, "guest2", { width: 800, height: 450 }); await guest.evaluate(() => { Object.defineProperty(window.input, "locked", { get: () => true }); window.input.enabled = true; }); await guest.waitForFunction(() => window.ducks().filter((d) => !d.npc).length === 2, null, { timeout: 15000 });
+        for (const [name, off, ms] of [["scooter", 1.2, 800], ["bike", 1.2, 1100], ["bus", 2, 1500]]) {
+            await park(host, ...LANE, KINDS[name]); await guest.evaluate((o) => window.warp(-90, 1.3, 20.5 + o), off); await wait(900); await guest.keyboard.press("KeyF"); await wait(700); const place = (await me(guest)).place;
+            await down(host, "KeyW"); await wait(ms); await down(host, "KeyA"); await wait(200); await shot(guest, `${name}-two`); await up(host, "KeyA"); const [a, b] = await Promise.all([me(host), me(guest)]); await up(host, "KeyW");
+            const two = await sameWorld([host, guest]); check(`${name}: two ducks ride it, and both worlds have the same hash`, place === 1 && b.at[0] > -86 && Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]) < 4 && two[0] === two[1], [place, a.at.map(Math.round), b.at.map(Math.round), ...two]);
+            await guest.keyboard.press("KeyF"); await wait(700); check(`${name}: the one behind can get off`, (await me(guest)).place === -1 && (await me(host)).place === 0, [(await me(guest)).state, (await me(host)).state]);
+        }
+    } finally { await other.close(); }
+}
+const parts = { doors, road, crash, together, bus: ride("bus", ["Drive", "Get out"], [17, 21], [26, 31]), scooter: ride("scooter", ["Ride", "Get off"], [23, 27], [31, 37]), bike: ride("bike", ["Ride", "Get off"], [16, 20], [22, 27]), pillion }, only = process.argv.slice(2);
+// Four at a time, so that a slow machine still runs each at full speed
+const run = async (list) => Promise.all(list.map(([n, f]) => f().catch((e) => results.push(`FAIL ${n} stopped: ${e.message.split("\n")[0]}`)))), chosen = Object.entries(parts).filter(([n]) => !only.length || only.includes(n));
+try { for (let i = 0; i < chosen.length; i += 4) await run(chosen.slice(i, i + 4)); } finally {
     console.log(results.join("\n")); const real = errors.filter((e) => !e.includes("which camera")); if (real.length) console.log("FAIL errors:", real.length, [...new Set(real)].slice(0, 4).join("\n").slice(0, 1800));
     await browser.close(); await server.close();
 }

@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import type { Car } from "../match/car.js";
 import type { Duck } from "../match/duck.js";
-import { FIRST_Y, FIRST_Z, PIVOT_Y, SEAT_BACK, SEAT_FRONT, SEAT_X, SEAT_Y, SEATED, THIRD_Y, THIRD_Z } from "../match/tuning.js";
+import { FIRST_Y, FIRST_Z, PIVOT_Y, SEATED, THIRD_Y, THIRD_Z } from "../match/tuning.js";
+import { Kind } from "../match/kinds.js";
 import { bedAt } from "./art/land.js";
+import { narrow, seatOf } from "./sway.js";
 
 const FREEZE_EASE = 100;
-/** Behind a car the camera is further away. */
-const CAR_Y = 1.5, CAR_Z = 7.6;
+/** Behind a car the camera is further away: how high above its middle it looks, and from how far. */
+const CAR = [1.5, 7.6] as const, BUS = [2.5, 13] as const, OPEN = [1.5, 5.6] as const;
 /** Boxes the camera can't go through. */
 export interface Solid { x: number; y: number; z: number; w: number; h: number; d: number }
 
@@ -24,13 +25,6 @@ export function rayTo(solids: readonly Solid[], o: THREE.Vector3, d: THREE.Vecto
         if (near <= far && near < best) best = near;
     }
     return best;
-}
-
-const turned = new THREE.Quaternion();
-/** Where a seat of a car is drawn, or a place above and in front of it. The same as Car.seat() in the match. */
-export function seatOf(car: Car, place: number, out: THREE.Vector3, up = 0, ahead = 0): THREE.Vector3 {
-    const o = car.rotation, p = car.position; out.set(place % 2 ? -SEAT_X : SEAT_X, SEAT_Y + up, (place < 2 ? SEAT_FRONT : SEAT_BACK) + ahead).applyQuaternion(turned.set(o.x, o.y, o.z, o.w));
-    out.x += p.x; out.y += p.y; out.z += p.z; return out;
 }
 
 /** The camera, and everything that kicks it. None of this moves the aim. */
@@ -77,9 +71,9 @@ export class Feel {
 
     place(camera: THREE.PerspectiveCamera, me: Duck, third: boolean, yaw: number, pitch: number, solids: readonly Solid[], dt: number, t: number) {
         camera.rotation.set(pitch, yaw, 0, "YXZ"); camera.quaternion.setFromEuler(camera.rotation);
-        const at = this.p.set(me.position.x, me.position.y + PIVOT_Y, me.position.z), car = me.state === SEATED ? me.car : null, reach = car ? CAR_Z : THIRD_Z;
-        if (car && third) at.set(car.position.x, car.position.y + CAR_Y, car.position.z);
-        else if (car) { seatOf(car, me.place, at, 0.5, 0.05); }
+        const at = this.p.set(me.position.x, me.position.y + PIVOT_Y, me.position.z), car = me.state === SEATED ? me.car : null, [rise, reach] = car ? (car.kind === Kind.Bus ? BUS : narrow(car) ? OPEN : CAR) : [0, THIRD_Z];
+        if (car && third) at.set(car.position.x, car.position.y + rise, car.position.z);
+        else if (car) { const open = narrow(car); seatOf(car, me.place, at, open ? 0.62 : 0.5, open ? 0.2 : 0.05); }
         else at.add(this.off.set(0, third ? THIRD_Y : FIRST_Y, 0).applyQuaternion(camera.quaternion));
         // It comes closer at once, and moves away again slowly. It stays on the line of the aim
         let back = third ? reach : car ? 0 : FIRST_Z;

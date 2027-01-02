@@ -5,6 +5,7 @@ import { Duck } from "./duck.js";
 import { Car } from "./car.js"; // after the duck, which needs the prop it extends
 import { Deck, Land } from "./land.js";
 import { Prop } from "./prop.js";
+import { Ride } from "./ride.js";
 import { Section } from "./section.js";
 import { DUCK_HEIGHT, DUCK_RADIUS } from "./tuning.js";
 
@@ -25,17 +26,24 @@ export const BallE = defineEntity({
     body: new Physics3D.Body({ type: "dynamic", mass: 0.6, layer: 4, bullet: true, angularDamping: 0.6 }),
     ball: new Physics3D.SphereCollider({ radius: 0.65, friction: 0.6, bounce: 0.75 }),
 });
+/** A parked bus, scooter or bicycle. Rides.use gives it wheels. */
+export const RideE = defineEntity({
+    ride: Ride,
+    body: new Physics3D.Body({ type: "dynamic", mass: 1, layer: 4, bullet: true }),
+    box: new Physics3D.BoxCollider({ size: new Vec3(1, 1, 1), friction: 0.6, bounce: 0.12 }),
+});
 // A car weighs 6, so its springs and wheels are far lighter than those of a real one
 const WHEEL = {
     radius: 0.36, suspensionDistance: 0.3, mass: 0.1, wheelDampingRate: 0.05, forceAppPointDistance: 0.25,
     suspensionSpring: { spring: 420, damper: 22, targetPosition: 0.5 },
 };
-/** A car. It faces +z and its left is +x. page/art/cars.ts draws it around the same places. */
+/** A car. It faces +z and its left is +x. page/art/cars.ts draws it around the same places. Rides.build turns it into a bus, a scooter or a bicycle. */
 export const CarE = defineEntity({
     car: Car,
     body: new Physics3D.Body({ type: "dynamic", mass: 6, layer: 4, bullet: true }),
     chassis: new Physics3D.BoxCollider({ size: new Vec3(1.9, 0.62, 4), offset: new Vec3(0, -0.16, 0), friction: 0.35, bounce: 0.12 }),
-    cabin: new Physics3D.BoxCollider({ size: new Vec3(1.45, 0.8, 2), offset: new Vec3(0, 0.5, -0.25), friction: 0.5, bounce: 0.12, density: 0.1 }),
+    /** Its cabin, or whoever rides on two wheels. */
+    upper: new Physics3D.BoxCollider({ size: new Vec3(1.45, 0.8, 2), offset: new Vec3(0, 0.5, -0.25), friction: 0.5, bounce: 0.12, density: 0.1 }),
     engine: new Physics3D.Car({ topSpeed: 26, reverseSpeed: 12, acceleration: 15, brakeForce: 30, brake: 0.25, drive: "all", steerAngle: 34, steerAngleAtTopSpeed: 9, steerSpeed: 220, antiRoll: 0.6, downforce: 0.3 }),
     frontLeft: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(0.8, -0.24, 1.3) }),
     frontRight: new Physics3D.WheelCollider({ ...WHEEL, center: new Vec3(-0.8, -0.24, 1.3) }),

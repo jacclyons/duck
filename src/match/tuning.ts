@@ -118,8 +118,18 @@ export const CAR_SPEED = 26;
 export const CAR_ACCELERATION = 15;
 export const BOOST_SPEED = 39;
 export const BOOST_ACCELERATION = 26;
-export const CAR_SEATS = 4;
-/** Where a seat is from the middle of its car: to its side, up, and along it in front and behind. */
+/** The same for the others. A bus is slow and goes through walls sooner. A bicycle is just faster than a duck that sprints. */
+export const BUS_SPEED = 21;
+export const BUS_BOOST = 31;
+export const BUS_ACCELERATION = 10;
+export const BUS_RAM = 21;
+export const SCOOTER_SPEED = 27;
+export const SCOOTER_BOOST = 37;
+export const SCOOTER_ACCELERATION = 17;
+export const BIKE_SPEED = 19;
+export const BIKE_BOOST = 26;
+export const BIKE_ACCELERATION = 13;
+/** Where a seat is from the middle of its car: to its side, up, and along it in front and behind. The seats of the others are in rides.ts. */
 export const SEAT_X = 0.36;
 export const SEAT_Y = 0.3;
 export const SEAT_FRONT = 0.1;
@@ -133,10 +143,17 @@ export const RAM_PUNCH = 0.6;
 export const RAM_KEEP = 0.9;
 /** A car that is hit or crashes this hard throws out everybody in it. */
 export const EJECT_SPEED = 32;
+/** Nobody holds on as well on two wheels. */
+export const SPILL_SPEED = 15;
 /** Getting out faster than this is a tumble. */
 export const BAIL_SPEED = 11;
-/** A car on its roof hops back onto its wheels after this long. */
+/** A car on its roof hops back onto its wheels after this long, and a bike that lies on its side stands up after this. */
 export const RIGHT_TICKS = 50;
+export const PICK_UP_TICKS = 6;
+/** How fast two wheels turn around in a slide, in radians a second. */
+export const SLIDE_SPIN = 2.6;
+/** A bus, scooter or bicycle that nobody uses is parked again once it stood still for this long. */
+export const STILL_TICKS = 40;
 export const HONK_TICKS = 18;
 
 export const WALKING = 0;

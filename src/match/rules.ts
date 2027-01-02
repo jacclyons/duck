@@ -3,7 +3,7 @@ import { Aircraft } from "./aircraft.js";
 import { Building } from "./building.js";
 import { City } from "./city.js";
 import { Duck } from "./duck.js";
-import { BallE, BalloonE, BlimpE, CarE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, SectionE } from "./entities.js";
+import { BallE, BalloonE, BlimpE, CarE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, RideE, SectionE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Keys } from "./keys.js";
 import { Land, MapId } from "./land.js";
@@ -50,6 +50,7 @@ export class Rules extends Simulated {
         for (const e of PropE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
         for (const e of BallE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
         for (const e of CarE.findAll()) { e.body.enabled = false; e.car.destroy(); }
+        for (const e of RideE.findAll()) { e.body.enabled = false; e.ride.destroy(); }
         for (const e of BlimpE.findAll()) { e.body.enabled = false; e.craft.destroy(); }
         for (const e of BalloonE.findAll()) { e.body.enabled = false; e.craft.destroy(); }
         for (const e of LandE.findAll()) { e.body.enabled = false; e.land.destroy(); }
@@ -171,6 +172,10 @@ export class Rules extends Simulated {
         for (const c of CarE.findAll()) {
             if (c.car.extra) c.car.destroy();
             else c.car.goingHome = true;
+        }
+        for (const r of RideE.findAll()) {
+            if (r.ride.extra) r.ride.destroy();
+            else r.ride.goingHome = true;
         }
         for (const a of Aircraft.findAll()) a.returning = true;
         for (const d of Duck.findAll()) d.respawning = true;

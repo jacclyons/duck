@@ -1,6 +1,7 @@
 import type { Duck } from "../match/duck.js";
 import { SEATED } from "../match/tuning.js";
 import type { PlayerInput } from "./input.js";
+import { narrow } from "./sway.js";
 
 /** How far the thumb goes from the middle of the stick, and how much of that is walking. Past it, the duck sprints. */
 const REACH = 52, RUN = 0.92, DEAD = 0.2;
@@ -27,7 +28,7 @@ type Finger = { kind: "stick" | "look" | "button"; x: number; y: number; button?
 /** The controls on the screen of a phone or a tablet. They press the same keys as a keyboard, so the match can't tell them apart. */
 export class TouchControls {
     private readonly root = document.createElement("div"); private readonly stick = document.createElement("div"); private readonly knob = document.createElement("i"); private readonly emotes = document.createElement("div");
-    private readonly main: HTMLButtonElement; private readonly fingers = new Map<number, Finger>(); private readonly rider: HTMLButtonElement; private readonly jump: HTMLButtonElement; private seat = -1; private beside = false; private holding = false; private aiming = false; private on = false;
+    private readonly main: HTMLButtonElement; private readonly fingers = new Map<number, Finger>(); private readonly rider: HTMLButtonElement; private readonly jump: HTMLButtonElement; private seat = -1; private beside = false; /** On two wheels, or beside them. */ private open = false; private holding = false; private aiming = false; private on = false;
 
     constructor(private readonly input: PlayerInput, private readonly wake: () => void) {
         const r = this.root; r.id = "touch"; r.hidden = true; this.stick.id = "stick"; this.stick.append(this.knob);
@@ -52,15 +53,15 @@ export class TouchControls {
     private dress() {
         this.root.classList.toggle("holding", this.holding); this.root.classList.toggle("aiming", this.aiming || this.holding);
         const sits = this.seat >= 0; this.root.classList.toggle("riding", sits); this.root.classList.toggle("passenger", this.seat > 0); this.root.classList.toggle("near-car", this.beside);
-        this.name(this.main, sits ? "Honk" : this.holding ? "Throw" : "Grab", sits ? ICONS.honk : this.holding ? ICONS.throw : ICONS.grab); this.name(this.rider, sits ? "Get out" : "Drive", ICONS.ride); this.name(this.jump, sits ? "Drift" : "Jump", ICONS.jump);
+        this.name(this.main, sits ? "Honk" : this.holding ? "Throw" : "Grab", sits ? ICONS.honk : this.holding ? ICONS.throw : ICONS.grab); this.name(this.rider, sits ? (this.open ? "Get off" : "Get out") : this.open ? "Ride" : "Drive", ICONS.ride); this.name(this.jump, sits ? "Drift" : "Jump", ICONS.jump);
     }
     private name(b: HTMLButtonElement, label: string, icon: string) { if (b.getAttribute("aria-label") === label) return; b.setAttribute("aria-label", label); b.querySelector("span")!.textContent = label; b.querySelector("svg")!.innerHTML = icon; }
     /** Each frame: shows what the duck can do now, and nothing while a menu is open. */
     show(me: Duck | undefined, playing: boolean) {
         const on = playing && this.input.touch && this.input.enabled;
         if (on !== this.on) { this.on = on; this.root.hidden = !on; this.emotes.hidden = true; if (!on) for (const id of [...this.fingers.keys()]) this.up(id); }
-        const holding = !!me?.hold, aiming = !!me?.aim, seat = me?.state === SEATED ? me.place : -1, beside = !!me?.lift; if (holding === this.holding && aiming === this.aiming && seat === this.seat && beside === this.beside) return;
-        this.seat = seat; this.beside = beside; this.holding = holding; this.aiming = aiming; this.dress();
+        const holding = !!me?.hold, aiming = !!me?.aim, seat = me?.state === SEATED ? me.place : -1, car = me?.state === SEATED ? me.car : me?.lift, beside = !!me?.lift, open = !!car && narrow(car); if (holding === this.holding && aiming === this.aiming && seat === this.seat && beside === this.beside && open === this.open) return;
+        this.seat = seat; this.open = open; this.beside = beside; this.holding = holding; this.aiming = aiming; this.dress();
     }
 
     private press(name: string): (() => void) | undefined {

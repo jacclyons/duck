@@ -148,7 +148,7 @@ export class Audio {
     /** The engines of the cars somebody drives now. */
     engines(cars: readonly Running[]) { if (this.ctx?.state === "running") this.motors?.show(cars, this.ear); }
     honk(at: { x: number; y: number; z: number }, look: number) { if (this.ctx?.state === "running") this.motors?.honk(at, look); }
-    door(at: { x: number; y: number; z: number }, into: boolean) { if (this.ctx?.state === "running") this.motors?.door(at, into); }
+    door(at: { x: number; y: number; z: number }, into: boolean, look: number) { if (this.ctx?.state === "running") this.motors?.door(at, into, look); }
     listen(camera: THREE.Camera) {
         const c = this.ctx; if (!c) return;
         const l = c.listener, e = camera.matrixWorld.elements; this.ear.x = e[12]!; this.ear.y = e[13]!; this.ear.z = e[14]!;

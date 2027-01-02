@@ -83,23 +83,25 @@ To add something to the shop, give it a new number, a name and a price in `src/p
 | Mouse wheel | Push or pull what you hold |
 | Left mouse button | Hold to charge a throw, release to throw |
 | Right mouse button | Drop |
-| F | Get into the car beside you, or out of it |
+| F | Get into the car or bus beside you, or onto the scooter or bicycle. Again to get out |
 | P | First or third person. Cars remember their own choice |
 | 1 to 5 | Spin, dance, backflip, point, silent quack |
 | R | Tap to send your duck back. Hold to rebuild the map for everyone |
 | Esc | Pause menu. The match keeps running |
 | I | Frame rate and match time |
 
-In a car:
+In a car or a bus, or on a scooter or a bicycle:
 
 | Input | Action |
 |---|---|
 | W and S | Drive, and brake or back up |
 | A and D | Steer |
-| Shift | Boost. At full boost the car goes through walls |
+| Shift | Boost. At full boost a car or a bus goes through walls. A wall throws you off a scooter or a bicycle |
 | Space | Drift |
-| Left mouse button | Honk, which scares the city's ducks |
+| Left mouse button | Honk, or ring the bicycle's bell. Both scare the city's ducks |
 | F | Get out. At speed that is a tumble |
+
+A car seats four, a bus eight, and a scooter or a bicycle two. Whoever gets in first drives.
 
 ### On a phone or tablet
 
@@ -109,7 +111,7 @@ In a car:
 | Drag anywhere else | Look, also while a finger holds a button |
 | Jump, Big jump | Tap to jump. Hold Big jump to charge it, let go to launch |
 | Grab | Grab what's under the crosshair. It lights up when there is something |
-| Drive, Get out | Shows beside a car, and in one. In a car, Jump becomes Drift and Grab becomes Honk |
+| Drive, Get out | Shows beside a car or a bus, and in one. Beside a scooter or a bicycle it says Ride, and on one Get off. While you drive, Jump becomes Drift and Grab becomes Honk |
 | Throw, Drop, + and - | In place of Grab while you hold something. Hold Throw to charge it, drag to aim, let go |
 | The three round buttons | Pause, first or third person, emotes |
 
@@ -142,6 +144,7 @@ A sound can also list `files` of any name, and then it plays one of them at rand
 - `src/page/shop.ts`, `booth.ts` and `wallet.ts`: the shop, the duck in it, and the money. `outfits.ts` and `flair.ts` draw what ducks wear and leave behind.
 - `src/page/rooms.ts`: the list of open rooms. `tests/lobbies.ts` stands in for PurrNet's service on your own computer.
 - `src/match/car.ts`: the cars. `src/page/art/cars.ts` has their four bodies, and `src/page/motor.ts` makes the sound of their engines. `node tests/drive.mjs` drives them.
+- `src/match/ride.ts`: a parked bus, scooter or bicycle. `src/match/rides.ts`: how the bus, the scooter and the bicycle differ from a car: their seats, speeds, wheels and springs. `src/page/art/rides.ts` has their models, and `src/page/sway.ts` leans the two-wheelers.
 - `src/page/touch.ts`: the controls on a touch screen. `public/manifest.json` and `public/icons` are for the Home Screen. `node tests/phone.mjs` plays with fingers.
 - `tests`: scripts that play the game in Chrome, such as `node tests/destruction.mjs`. Each starts and stops its own server.
 - `DECISIONS.md`: why things are the way they are, and what was measured.
