@@ -22,6 +22,10 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **Damage is two bits for each cell.** A cell is 3 m wide and deep and 3.2 m tall. Collision and drawing both follow from the bits.
 - **Breaking happens before the physics step.** Bodies over 40 m/s look ahead with `Physics3D.sweep`.
 - **Fast throws tear trees, lamps and track loose** and keep 80% of their speed. Without this, a throw stopped dead at the first lamp post.
+- **Everything that can be thrown is a `bullet`**, so the engine stops it at a duck. Without that, a throw that was off center or came at 45 m/s and more could pass from one side of a duck to the other between two ticks. Frame times in a four-player match stayed the same.
+- **Whether a thing came at a duck is judged from where both were before the step** (`Thing.cameAt`). By the end of it a fast one is past the duck's middle and seems to be leaving, and such hits were lost.
+- **A light bump doesn't protect anyone.** Hits on a duck count 0.2 s apart, but one that is 1.5 times as hard counts at once. Before, a melon rolling into a player made them immune to the car behind it.
+- **A hit over 9 m/s knocks a player over** (`KNOCK_OVER`), which takes something at about 13 m/s. The brief only shoved players below 15, and Jack found that cars hit them and moved them a tad. 15 is still what obliterates and pays. `node tests/hits.mjs` checks all of these.
 - **Rooted things and wall signs** fall when what holds them goes.
 - **A quiet player.** The relay keeps a lost player's seat for two minutes, so their duck would hold on to you all that time. Each player's input has a counter, and when it stops for 2 s their duck lets go and falls asleep until they return. A hidden tab does the same.
 - **Rubble cap: 150**, as the brief suggested. It includes furniture that fell out of buildings. Over the cap, the oldest resting piece nobody can see shrinks away. 40 over, it may take ones in view.

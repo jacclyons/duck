@@ -45,6 +45,8 @@ export const CRACK_SPEED = 25;
 export const BREAK_SPEED = 55;
 export const BREAK_KEEP = 0.4;
 export const KO_SPEED = 15;
+/** A hit this hard knocks a player over. A weaker one only shoves them. */
+export const KNOCK_OVER = 9;
 export const RAGDOLL_DRAG = 0.995;
 export const RAGDOLL_BOUNCE = 0.3;
 export const RAGDOLL_SLOW = 2.5;

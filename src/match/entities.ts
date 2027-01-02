@@ -7,20 +7,21 @@ import { Prop } from "./prop.js";
 import { Section } from "./section.js";
 import { DUCK_HEIGHT, DUCK_RADIUS } from "./tuning.js";
 
+// Everything that can be thrown is a bullet. Without that, a fast one went through ducks between two ticks
 // Layers are in tuning.ts: ground 1, building 2, prop 4, duck 8, section 16, air 32
 export const DuckE = defineEntity({
     duck: Duck,
-    body: new Physics3D.Body({ type: "dynamic", mass: 1.5, layer: 8, sleeping: false, lockRotationX: true, lockRotationY: true, lockRotationZ: true }),
+    body: new Physics3D.Body({ type: "dynamic", mass: 1.5, layer: 8, sleeping: false, bullet: true, lockRotationX: true, lockRotationY: true, lockRotationZ: true }),
     shape: new Physics3D.CapsuleCollider({ radius: DUCK_RADIUS, height: DUCK_HEIGHT, friction: 0 }),
 });
 export const PropE = defineEntity({
     prop: Prop,
-    body: new Physics3D.Body({ type: "dynamic", mass: 1, layer: 4 }),
+    body: new Physics3D.Body({ type: "dynamic", mass: 1, layer: 4, bullet: true }),
     box: new Physics3D.BoxCollider({ size: new Vec3(1, 1, 1), friction: 0.6, bounce: 0.12 }),
 });
 export const BallE = defineEntity({
     prop: Prop,
-    body: new Physics3D.Body({ type: "dynamic", mass: 0.6, layer: 4, angularDamping: 0.6 }),
+    body: new Physics3D.Body({ type: "dynamic", mass: 0.6, layer: 4, bullet: true, angularDamping: 0.6 }),
     ball: new Physics3D.SphereCollider({ radius: 0.65, friction: 0.6, bounce: 0.75 }),
 });
 export const SectionE = defineEntity({

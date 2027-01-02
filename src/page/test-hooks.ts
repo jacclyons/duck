@@ -30,6 +30,8 @@ export function installTestHooks(sim: Simulation, input: PlayerInput, times: num
         warp: (x: number, y: number, z: number) => mine()!.warp(x, y, z),
         toss: (x: number, y: number, z: number, who = mine()!.id) => mine()!.toss(who, x, y, z),
         give: (kind: number) => mine()!.give(kind),
+        /** Throws a new thing of a kind from a place at a speed. */
+        peltAt: (kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number) => mine()!.pelt(kind, x, y, z, vx, vy, vz),
         /** Turns to face a point, from the pivot its grab ray starts at. */
         face: (x: number, y: number, z: number) => {
             const p = mine()!.position;

@@ -32,6 +32,16 @@ export class Thing extends Simulated {
         this.creditTick = Match.tick;
     }
 
+    /**
+     * How fast it came at another thing in the last physics step. It looks from where both were before the step, because a
+     * fast one can be past the other's middle by the end of it, and would seem to be leaving.
+     */
+    cameAt(other: Thing): f32 {
+        const back = Match.deltaTime;
+        const way = other.position.sub(other.pre.scale(back)).sub(this.position.sub(this.pre.scale(back))).normalized();
+        return this.pre.dot(way) - Math.max(0, other.pre.dot(way));
+    }
+
     /** Who to blame for what it does now. */
     culprit(): PlayerID {
         return Match.tick - this.creditTick < 420 ? this.credit : noPlayer;

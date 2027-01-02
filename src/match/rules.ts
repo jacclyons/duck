@@ -18,6 +18,8 @@ export class Rules extends Simulated {
     static scaredBy: i32 = 0;
     /** When each pair of players last had a hit counted, by attacker * 8 + victim. */
     static pairs: i32[] = [];
+    /** Whether that hit was a knockout. */
+    static pairKos: boolean[] = [];
     /** The tick to build a map at, or 0. */
     static buildAt: i32 = 0;
     /** Anyone may join from the list of rooms. The match knows, so that whoever is left in the room can keep it there. */
@@ -26,7 +28,7 @@ export class Rules extends Simulated {
     @on(Events.Started) static start() {
         Physics3D.gravity = new Vec3(0, -GRAVITY, 0);
         Physics3D.hitSpeed = 2;
-        for (let i: i32 = 0; i < 64; i++) Rules.pairs.push(-1000);
+        for (let i: i32 = 0; i < 64; i++) { Rules.pairs.push(-1000); Rules.pairKos.push(false); }
         Rules.build();
         for (let i: i32 = 0; i < NPCS; i++) {
             const id = Rules.nextId;
@@ -149,10 +151,11 @@ export class Rules extends Simulated {
         Rules.scaredBy = by;
     }
 
-    static counts(by: i32, victim: i32): boolean {
+    static counts(by: i32, victim: i32, ko: boolean): boolean {
         const i = by * 8 + victim;
-        if (Match.tick - Rules.pairs[i]! < 24) return false;
+        if (Match.tick - Rules.pairs[i]! < 24 && (!ko || Rules.pairKos[i]!)) return false;
         Rules.pairs[i] = Match.tick;
+        Rules.pairKos[i] = ko;
         return true;
     }
 

@@ -11,7 +11,7 @@ import { Prop } from "./prop.js";
 import { Thing } from "./thing.js";
 import {
     AIR_JUMP_TICKS, AWAY_TICKS, BREAK_KEEP, BREAK_SPEED, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
-    HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
+    HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KNOCK_OVER, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
     LAUNCH_DECAY, LAUNCH_LANDING, PAY_AGAIN, PAY_NPC, PAY_PLAYER, PITCH_LIMIT, PIVOT_Y, RAGDOLL, RAGDOLL_BOUNCE, RAGDOLL_DRAG, RAGDOLL_SLOW, RAGDOLL_TICKS, RESET_TICKS,
     SEABED, SPRINT, SWEEP_SPEED, SWIM, SWIM_GRIP, SWIM_HOP, SWIM_SPRINT, SWIM_UP, TELEJUMP_FORWARD, TELEJUMP_MAX, TELEJUMP_MIN, TELEJUMP_UP, THIRD_Y, THIRD_Z, THROW_CONVERGES, THROW_MAX,
     THROW_MIN, WALK, WALKING, WATER_Y, WHEEL_STEP,
@@ -45,6 +45,7 @@ export class Duck extends Thing {
     skate = Vec3.zero;
     sliding = false;
     lastHit: i32 = -100;
+    lastHard: f32 = 0;
     /** Set to send it back to its start at its next step. */
     respawning = false;
     carried = false;
@@ -146,6 +147,11 @@ export class Duck extends Thing {
         if (duck === null) return;
         duck.fallOver();
         duck.shove(new Vec3(x, y, z));
+    }
+
+    /** For the tests and the console: throws a new thing of a kind, with its foot at a place and nobody to blame. */
+    @dev @command @withOwnership pelt(kind: i32, x: number, y: number, z: number, vx: number, vy: number, vz: number) {
+        Prop.make(kind, new Vec3(x, y, z), 0, true).shove(new Vec3(vx, vy, vz));
     }
 
     /** For the tests and the console: makes a thing of a kind and holds it. */
@@ -655,7 +661,7 @@ export class Duck extends Thing {
             return;
         }
         if (!(other instanceof Thing)) return;
-        if (this.holder !== 0 || other.holder === this.id || Match.tick - this.lastHit < 12) return;
+        if (this.holder !== 0 || other.holder === this.id) return;
         let isDuck = false;
         let otherNpc = false;
         if (other instanceof Duck) {
@@ -663,13 +669,11 @@ export class Duck extends Thing {
             isDuck = true;
             otherNpc = other.npc;
         }
-        const between = this.position.sub(other.position).normalized();
-        const toward = other.pre.dot(between), speed = other.pre.length();
+        const speed = other.pre.length();
         const least: f32 = isDuck ? 5 : 2;
-        if (toward < least || toward - this.pre.dot(between) < least) return;
+        if (other.cameAt(this) < least) return;
         // A prop that rolls against a walking duck's feet isn't a hit
         if (!isDuck && speed < 5 && this.state === WALKING && this.pre.length() > speed) return;
-        this.lastHit = Match.tick;
         let knock = Vec3.zero;
         let up: f32 = 0;
         if (this.npc) {
@@ -681,9 +685,12 @@ export class Duck extends Thing {
         }
         knock = new Vec3(knock.x, Math.max(knock.y, up), knock.z);
         const hard = knock.length();
-        const ko = hard > KO_SPEED;
+        // One blow touches it several times. Only a much harder one counts so soon, so a light bump doesn't save it from a car
+        if (Match.tick - this.lastHit < 12 && hard < this.lastHard * 1.5) return;
+        this.lastHit = Match.tick;
+        this.lastHard = hard;
         const by = other.culprit();
-        if (ko || this.npc || this.state === RAGDOLL) {
+        if (hard > KNOCK_OVER || this.npc || this.state === RAGDOLL) {
             this.fallOver();
             this.letGo(false);
             this.shove(knock);
@@ -703,21 +710,22 @@ export class Duck extends Thing {
     /** An explosion throws it away. */
     blast(at: Vec3, knock: Vec3, by: PlayerID) {
         if (this.holder !== 0) return;
+        const npc = this.npc, hard = knock.length();
         this.lastHit = Match.tick;
+        this.lastHard = hard;
         this.fallOver();
         this.letGo(false);
         this.shove(knock);
         if (by !== noPlayer) this.blame(by);
-        const npc = this.npc, hard = knock.length();
         View(() => hooks.struck(at, hard, this.isOwner, npc));
         this.tell(by, at, hard);
     }
 
-    /** Tells everyone whose throw hit this duck. Each pair counts once every 0.4 seconds. */
+    /** Tells everyone whose throw hit this duck. Each pair counts once every 0.4 seconds, unless a knockout follows a bonk. */
     private tell(by: PlayerID, at: Vec3, hard: f32) {
         const thrower = Duck.ofPlayer(by), ko = hard > KO_SPEED;
         if (thrower === null || thrower === this) return;
-        if (!this.npc && !Rules.counts(thrower.seat, this.seat)) return;
+        if (!this.npc && !Rules.counts(thrower.seat, this.seat, ko)) return;
         if (ko && Match.tick - this.paidAt >= PAY_AGAIN) {
             this.paidAt = Match.tick;
             Duck.pay(by, this.npc ? PAY_NPC : PAY_PLAYER, at);

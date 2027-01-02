@@ -266,7 +266,7 @@ export class Prop extends Thing {
         if (this.kind === Kind.Snowball && speed > 20) this.splat(body.position);
         if (other instanceof Duck) {
             // A hit that knocks a duck away leaves the object slow
-            if (this.holder === 0 && this.pre.dot(other.position.sub(this.position).normalized()) >= 2) {
+            if (this.holder === 0 && this.cameAt(other) >= 2) {
                 body.velocity = this.pre.scale(other.npc ? 0.3 : 0.25);
             }
             return;
