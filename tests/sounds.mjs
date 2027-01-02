@@ -53,6 +53,14 @@ try {
             }
             check("a click is silent, and so is a new button under a still pointer", under > 0 && Object.values(clicks).every((c) => !Object.keys(c).length), { under, clicks });
         }),
+        part("car", async (browser) => {
+            const page = await play(browser, "car"), on = () => page.evaluate(() => window.effects.audio.motors.running.size), loudest = async (ms) => { await page.evaluate(() => { window.loud.before = 0; }); await wait(ms); return page.evaluate(() => +window.loud.before.toFixed(3)); };
+            await page.evaluate(() => window.effects.audio.volumes(0.7, 0)); await wait(300); const quiet = await loudest(500), none = await on(); await page.evaluate(() => window.park(-100, 0.1, -19.4, Math.PI / 2, 0)); await wait(500); const idle = await loudest(500), one = await on();
+            await page.keyboard.down("KeyW"); await page.keyboard.down("ShiftLeft"); await wait(500); const fast = await loudest(900); await page.keyboard.up("ShiftLeft"); await page.keyboard.up("KeyW");
+            check("an engine runs while somebody drives, louder the harder it works", none === 0 && one === 1 && idle > quiet + 0.01 && fast > idle && fast < 1, { quiet, idle, fast });
+            await page.evaluate(() => { window.park(-100, 0.1, 19.4, Math.PI / 2, 0); }); await wait(600); const before = await loudest(400); await page.mouse.down(); const horn = await loudest(500); await page.mouse.up(); check("a click honks, over the engine", horn > before * 1.3 && horn < 1, { before, horn });
+            await page.keyboard.press("KeyF"); await wait(600); check("and the engine stops when the driver gets out", (await on()) === 0, await on());
+        }),
         part("blimp", async (browser) => {
             const page = await play(browser, "blimp"), quiet = (await heard(page)).length;
             await page.evaluate(() => { const c = window.crafts()[0]; window.warp(c.at[0], c.at[1] + 1, c.at[2] + 16); setTimeout(() => window.toss(0, 6, -50), 60); });

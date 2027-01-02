@@ -5,13 +5,13 @@ import { Simulation } from "@purrnet/three";
 import { game, RulesStatics } from "./game/game.js";
 import { Aircraft } from "./match/aircraft.js";
 import { Duck } from "./match/duck.js";
-import { DeckE } from "./match/entities.js";
+import { CarE, DeckE } from "./match/entities.js";
 import { Kind } from "./match/kinds.js";
 import { Ground, Land, MapId } from "./match/land.js";
 import { Prop } from "./match/prop.js";
 import { Rules } from "./match/rules.js";
 import { Section } from "./match/section.js";
-import { AIR_JUMP_TICKS, CHARGE_TICKS, DUCK_HEIGHT, HELD, RAGDOLL, RESET_TICKS, WALKING } from "./match/tuning.js";
+import { AIR_JUMP_TICKS, CHARGE_TICKS, DUCK_HEIGHT, HELD, RAGDOLL, RESET_TICKS, SEATED, WALKING } from "./match/tuning.js";
 import { bedAt, shown } from "./page/art/land.js";
 import { riseOf } from "./page/art/outfits.js";
 import { Audio } from "./page/audio.js";
@@ -138,13 +138,16 @@ let showStats = false; input.onKey = (code) => { if (code === "KeyI" && ui.mode 
 const VIEWS: Record<number, readonly [number, number, number]> = { [MapId.City]: [205, 50, 20], [MapId.Keys]: [212, 58, 4], [MapId.Peak]: [205, 52, 16] };
 const times: number[] = [], frames: number[] = [], free = { on: false, blind: false, at: new THREE.Vector3(), to: new THREE.Vector3() };
 const look = new THREE.Vector3(), spot = new THREE.Vector3(), way = new THREE.Vector3(), start = performance.now();
+let satAt = 0;
 let last = start, statsAt = 0, paceAt = 0, playedAt = 0;
 const sizeOf = (d: Duck): number => { const h = d.hold; if (h instanceof Prop) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; if (h instanceof Section) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; return DUCK_HEIGHT * 0.56; };
-const loose = (): Loose[] => { const l: Loose[] = []; for (const p of sim.entities(Prop)) if (p.moving) l.push({ x: p.position.x, y: p.position.y, z: p.position.z, r: 1 }); for (const d of all()) if (d.state !== WALKING) l.push({ x: d.position.x, y: d.position.y, z: d.position.z, r: 1 }); return l; };
+const loose = (): Loose[] => { const l: Loose[] = []; for (const p of sim.entities(Prop)) if (p.moving) l.push({ x: p.position.x, y: p.position.y, z: p.position.z, r: 1 }); for (const d of all()) if (d.state !== WALKING && d.state !== SEATED) l.push({ x: d.position.x, y: d.position.y, z: d.position.z, r: 1 }); return l; };
 function hints(me: Duck) {
     const hold = me.hold !== null, aim = me.aim, key = (k: string) => (input.touch ? "" : k);
     ui.aim(aim !== null); ui.charge(hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, !hold);
     if (me.resetTicks > 20) { ui.hint(key("R"), `Rebuilding the island ${Math.min(100, Math.round((me.resetTicks / RESET_TICKS) * 100))}%`); return; }
+    if (me.state === SEATED) { ui.hints(performance.now() - satAt > 7000 ? [] : input.touch ? [["", me.place ? "Riding along" : "Push the stick to its edge to boost"]] : me.place ? [["F", "Get out"]] : [["Shift", "Boost"], ["Space", "Drift"], ["Click", "Honk"], ["F", "Get out"]], true); return; }
+    if (me.lift && !hold) { const ride: [string, string] = [key("F"), input.touch ? "" : me.place === 0 ? "Drive" : "Ride along"]; if (ride[1]) { ui.hints(aim ? [ride, [key("E"), aim instanceof Duck ? `Grab ${nameOf(aim)}` : "Grab"]] : [ride]); return; } }
     if (me.state === HELD) ui.hint("", "A duck is holding you"); else if (me.state === RAGDOLL && me.airTicks >= AIR_JUMP_TICKS) ui.hint(key("Space"), input.touch ? "Tap Jump to get up" : "Jump"); else if (hold) ui.hint(me.charge > 0 ? "" : key("Click"), me.charge > 0 ? "" : input.touch ? "" : "Hold to charge a throw");
     else if (aim) ui.hint(key("E"), aim instanceof Duck ? `Grab ${nameOf(aim)}` : input.touch ? "" : "Grab"); else ui.hint("", "");
 }
@@ -155,7 +158,7 @@ function frame() {
     sim.frame();
     times.push(performance.now() - now); if (!testing && times.length > 240) times.shift();
     if (!mapReady()) return; // the last picture stays until the new map is there
-    const list = all(), me = list.find((d) => d.isOwner && !d.npc), playing = ui.mode !== "menu", third = input.third;
+    const list = all(), me = list.find((d) => d.isOwner && !d.npc), playing = ui.mode !== "menu";
     const people = room && me ? list.reduce((n, d) => n + (d.npc ? 0 : 1), 0) : 0; if (crowd && people && people !== crowd) audio.play(people > crowd ? "player_in" : "player_out"); crowd = people;
     input.shared = list.some((d) => !d.npc && !d.isOwner);
     city.show(sim);
@@ -165,24 +168,27 @@ function frame() {
     document.body.classList.toggle("touch", input.touch); touch.show(me, ui.mode === "play");
     // A phone that can't keep up gets simpler graphics, once
     if (saved.auto && playing && saved.quality !== "low" && frames.length === 240 && now > paceAt) { paceAt = now + 5000; if (now - playedAt > 6000 && frames.reduce((a, b) => a + b, 0) / 240 > 22) { saved.quality = "low"; save(); apply(); } }
-    if (me && playing && !free.on) feel.place(camera, me, third, input.yaw, input.pitch, city.solids, dt, t);
+    const cars = sim.entities(CarE), rolling = cars.filter((e) => e.car.driven).map((e) => ({ car: e.car, speed: e.engine.speed, slip: Math.max(...[e.frontLeft, e.frontRight, e.rearLeft, e.rearRight].map((w) => { const h = w.groundHit(); return h ? Math.max(Math.abs(h.sidewaysSlip), e.car.drift ? 0.4 : 0) : 0; })) }));
+    const sits = me?.state === SEATED; if (sits && !input.seated) satAt = now; input.seat(sits); document.body.classList.toggle("driving", sits);
+    if (me && playing) { feel.follow(me, input, input.third, input.idle, dt); }
+    if (me && playing && !free.on) feel.place(camera, me, input.third, input.yaw, input.pitch, city.solids, dt, t);
     else if (!free.on) { const a = t * 0.03 - 0.75, [far, high, to] = VIEWS[shown.map] ?? VIEWS[0]!; camera.position.set(Math.sin(a) * far, high + Math.sin(t * 0.11) * 8, Math.cos(a) * far); camera.lookAt(0, to, 0); if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); } }
     if (free.on) { camera.position.copy(free.at); camera.lookAt(free.to); if (camera.fov !== 75) { camera.fov = 75; camera.updateProjectionMatrix(); } }
     camera.updateMatrixWorld(); camera.getWorldDirection(look);
     stage.frame(t, camera.position, look); life.tick(t, camera.position);
-    const first = playing && !third && !free.on, aim = playing ? (me?.aim ?? null) : null;
+    const first = playing && !input.third && !free.on, aim = playing ? (me?.aim ?? null) : null;
     ducks.show(list, dt, t, sim.travel.last, aim instanceof Duck ? aim.id : 0, me && first ? me.id : 0, feel.holdDuck);
     patches.begin();
-    for (const d of list) { const p = d.position, feet = DUCK_HEIGHT / 2, under = d.grounded ? feet : Math.min(rayTo(city.solids, spot.set(p.x, p.y, p.z), DOWN, 40), Math.max(feet, p.y - bedAt(p.x, p.z))); patches.add(p.x, p.y - under, p.z, under - feet); }
+    for (const d of list) { if (d.state === SEATED) continue; const p = d.position, feet = DUCK_HEIGHT / 2, under = d.grounded ? feet : Math.min(rayTo(city.solids, spot.set(p.x, p.y, p.z), DOWN, 40), Math.max(feet, p.y - bedAt(p.x, p.z))); patches.add(p.x, p.y - under, p.z, under - feet); }
     patches.end();
-    props.show(sim.entities(Prop), camera, aim instanceof Prop ? aim : null, t, feel.holdProp, (id) => { const h = list.find((d) => d.id === id); return h ? Math.min(1, h.charge / CHARGE_TICKS) : 0; });
+    props.show(sim.entities(Prop), cars, camera, aim instanceof Prop ? aim : null, t, feel.holdProp, (id) => { const h = list.find((d) => d.id === id); return h ? Math.min(1, h.charge / CHARGE_TICKS) : 0; });
     fleet.show(sim.entities(Aircraft), sim.travel.last, dt, effects, Math.min(1, effects.budget + 0.25));
     effects.ribbons.begin(t);
     effects.tele.show(list, sizeOf, (d, out) => { const h = d.hold!; out.set(h.position.x, h.position.y, h.position.z); }, (d, out) => { if (d === me && first) { out.set(0.34, -0.42, -0.9).applyQuaternion(camera.quaternion).add(camera.position); } else ducks.headOf(d.id, out); }, loose, camera.position, dt, t);
     for (const d of list) if (d.trail === RAINBOW) effects.flair.path(d.id, d.position, camera.position);
     effects.ribbons.end();
-    effects.tick(dt, t, camera.position, list, city);
-    audio.listen(camera); audio.muffle(stage.under, dt);
+    effects.tick(dt, t, camera.position, list, rolling, city);
+    audio.listen(camera); audio.engines(playing ? rolling.map(({ car, speed, slip }) => ({ id: car, at: car.position, look: car.look(), speed, gas: car.gas, boost: car.boost && car.gas > 0, slip, mine: !!sits && me?.car === car })) : []); audio.muffle(stage.under, dt);
     if (playing && me) {
         hints(me); ui.setRoom(room || sim.status.room, list.reduce((n, d) => n + (d.npc ? 0 : 1), 0)); audio.charge(input.enabled ? Math.max(me.hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, 0) || -1 : -1);
         ui.frame(camera, list.filter((d) => d !== me).map((d) => { spot.set(d.position.x, d.position.y + DUCK_HEIGHT / 2 + 0.4 + riseOf(d.hat) * DRAWN, d.position.z); way.copy(spot).sub(camera.position); const far = way.length(); way.divideScalar(far); return { id: d.id, text: nameOf(d), player: !d.npc, at: spot.clone(), seen: far < (d.npc ? 42 : 150) && rayTo(city.solids, camera.position, way, far) >= far - 0.01, d: far }; }));

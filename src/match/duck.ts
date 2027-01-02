@@ -6,14 +6,17 @@ import { Chunk } from "./building.js";
 import { Calc } from "./calc.js";
 import { Controls } from "./controls.js";
 import { hooks } from "./hooks.js";
+import { CarE } from "./entities.js";
+import { Kind, Kinds } from "./kinds.js";
 import { Land } from "./land.js";
 import { Prop } from "./prop.js";
+import { Car } from "./car.js";
 import { Thing } from "./thing.js";
 import {
-    AIR_JUMP_TICKS, AWAY_TICKS, BREAK_KEEP, BREAK_SPEED, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
+    AIR_JUMP_TICKS, AWAY_TICKS, BAIL_SPEED, BREAK_KEEP, BREAK_SPEED, CAR_REACH, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
     HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KNOCK_OVER, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
     LAUNCH_DECAY, LAUNCH_LANDING, PAY_AGAIN, PAY_NPC, PAY_PLAYER, PITCH_LIMIT, PIVOT_Y, RAGDOLL, RAGDOLL_BOUNCE, RAGDOLL_DRAG, RAGDOLL_SLOW, RAGDOLL_TICKS, RESET_TICKS,
-    SEABED, SPRINT, SWEEP_SPEED, SWIM, SWIM_GRIP, SWIM_HOP, SWIM_SPRINT, SWIM_UP, TELEJUMP_FORWARD, TELEJUMP_MAX, TELEJUMP_MIN, TELEJUMP_UP, THIRD_Y, THIRD_Z, THROW_CONVERGES, THROW_MAX,
+    SEABED, SEATED, SPRINT, SWEEP_SPEED, SWIM, SWIM_GRIP, SWIM_HOP, SWIM_SPRINT, SWIM_UP, TELEJUMP_FORWARD, TELEJUMP_MAX, TELEJUMP_MIN, TELEJUMP_UP, THIRD_Y, THIRD_Z, THROW_CONVERGES, THROW_MAX,
     THROW_MIN, WALK, WALKING, WATER_Y, WHEEL_STEP,
 } from "./tuning.js";
 import { Rules } from "./rules.js";
@@ -79,6 +82,15 @@ export class Duck extends Thing {
     burst: i32 = 0;
     /** When obliterating it last paid somebody. */
     paidAt: i32 = -1000;
+
+    /** The car it sits in, and its seat there, or the seat it would get in lift. The one in seat 0 drives. */
+    car: Car | null = null;
+    place: i32 = 0;
+    /** The car it would get into now. */
+    lift: Car | null = null;
+    /** Set to put it somewhere at its next step, out of a car. */
+    leaving = false;
+    outAt = Vec3.zero;
 
     // The city's ducks
     way = Vec3.forward;
@@ -154,6 +166,16 @@ export class Duck extends Thing {
         Prop.make(kind, new Vec3(x, y, z), 0, true).shove(new Vec3(vx, vy, vz));
     }
 
+    /** For the tests and the console: puts a new car somewhere, turned and rolled, and this duck in it. */
+    @dev @command @withOwnership park(x: number, y: number, z: number, turn: number, roll: number) {
+        const at = new Vec3(x, y + 0.76, z), spin = Quat.euler(0, turn, 0);
+        this.standUp();
+        this.climbIn(CarE.spawn({
+            position: at, rotation: roll === 0 ? spin : spin.mul(Quat.euler(0, 0, roll)), body: { mass: Kinds.massOf(Kind.Car) },
+            car: { kind: Kind.Car, size: Kinds.sizeOf(Kind.Car), home: at, homeTurn: spin, extra: true, born: Match.tick, punch: Kinds.punchOf(Kind.Car) },
+        }).car);
+    }
+
     /** For the tests and the console: makes a thing of a kind and holds it. */
     @dev @command @withOwnership give(kind: i32) {
         const made = Prop.make(kind, this.position.add(new Vec3(-Math.sin(this.yaw) * 5, 0.5, -Math.cos(this.yaw) * 5)), 0, true);
@@ -209,6 +231,20 @@ export class Duck extends Thing {
             this.resetTicks = 0;
         }
 
+        if (this.state === SEATED) {
+            const car = this.car;
+            if (input.use || car === null) this.climbOut();
+            else if (this.place === 0) car.steer(input.move, input.jump, input.sprint, input.fire && !this.fired, this);
+            this.fired = input.fire;
+            return;
+        }
+        this.lift = this.state === WALKING ? this.carHere() : null;
+        if (this.lift !== null) this.place = this.lift.freeSeat();
+        if (input.use && this.lift !== null) {
+            this.climbIn(this.lift);
+            this.fired = input.fire;
+            return;
+        }
         if (this.state !== WALKING) {
             this.letGo(false);
             this.aim = null;
@@ -222,6 +258,71 @@ export class Duck extends Thing {
         body.velocity = this.swimming
             ? this.swim(input.move, input.sprint, input.jump, body.position.y, body.velocity)
             : this.walk(input.move, input.sprint, input.jump, body.velocity.y);
+    }
+
+    /** The nearest car with a free seat, if its side is within reach. */
+    private carHere(): Car | null {
+        let best: Car | null = null;
+        let near: f32 = CAR_REACH;
+        for (const c of Car.findAll()) {
+            const to = this.position.sub(c.position);
+            if (to.lengthSq() > 30 || !c.open()) continue;
+            const at = c.rotation.inverse().rotate(to);
+            const far = new Vec3(Math.max(0, Math.abs(at.x) - 0.95), Math.max(0, Math.abs(at.y) - 1), Math.max(0, Math.abs(at.z) - 2)).length();
+            if (far >= near || c.freeSeat() < 0) continue;
+            near = far;
+            best = c;
+        }
+        return best;
+    }
+
+    private climbIn(car: Car) {
+        const at = this.position;
+        this.letGo(false);
+        this.car = car;
+        this.lift = null;
+        this.aim = null;
+        this.state = SEATED;
+        this.launch = Vec3.zero;
+        this.ride = Vec3.zero;
+        this.skate = Vec3.zero;
+        this.charge = 0;
+        this.jumpCharge = 0;
+        this.emote = 0;
+        this.swimming = false;
+        View(() => hooks.door(at, this.isOwner, true));
+    }
+
+    /** Gets out on the side it sits on, or wherever there is room. Out of a fast car it tumbles. */
+    climbOut() {
+        const car = this.car;
+        if (car === null) { this.standUp(); return; }
+        const side: f32 = this.place % 2 === 0 ? 1 : -1, along: f32 = this.place < 2 ? 0.1 : -0.8;
+        let spot = car.position.add(new Vec3(0, 2.1, 0));
+        for (let i: i32 = 0; i < 2; i++) {
+            const way = car.rotation.rotate(new Vec3(i === 0 ? side : -side, 0, 0)), flat = new Vec3(way.x, 0, way.z);
+            if (flat.lengthSq() < 0.3) continue; // it lies on its side
+            const at = car.position.add(car.rotation.rotate(new Vec3(0, 0, along))).add(flat.normalized().scale(1.65)).add(new Vec3(0, 0.35, 0));
+            if (Physics3D.overlap(new Physics3D.SphereCollider({ radius: 0.42 }), at, { mask: L_BUILDING | L_PROP | L_GROUND }).length > 0) continue;
+            spot = at;
+            break;
+        }
+        const speed = car.pre;
+        this.standUp();
+        this.outAt = spot;
+        this.leaving = true;
+        if (speed.length() > BAIL_SPEED) {
+            this.fallOver();
+            this.shove(speed.scale(0.8).add(spot.sub(car.position).normalized().scale(4)).add(new Vec3(0, 4, 0)));
+        } else this.launch = new Vec3(speed.x, 0, speed.z);
+        View(() => hooks.door(spot, this.isOwner, false));
+    }
+
+    /** Not in a car any more, wherever it is. */
+    standUp() {
+        this.car = null;
+        this.lift = null;
+        if (this.state === SEATED) this.state = WALKING;
     }
 
     /** Charges a telekinetic jump while its keys are held. Gives its upward speed on the tick it goes off, and 0 on every other. */
@@ -357,7 +458,7 @@ export class Duck extends Thing {
         let best: Thing | null = null;
         let near: f32 = reach;
         for (const d of Duck.findAll()) {
-            if (d.npc || d === this || d.carried) continue;
+            if (d.npc || d === this || d.carried || d.state === SEATED) continue; // E grabs the whole car
             const t = Calc.rayBox(from, way, d.position, new Vec3(1.2, 1.8, 1.2));
             if (t >= 0 && t < near) { near = t; best = d; }
         }
@@ -444,6 +545,12 @@ export class Duck extends Thing {
     }
 
     fallOver() {
+        const car = this.car;
+        if (car !== null) {
+            this.outAt = car.position.add(new Vec3(0, 2.1, 0));
+            this.leaving = true;
+            this.standUp();
+        }
         this.state = RAGDOLL;
         this.downTicks = 0;
         this.airTicks = 0;
@@ -457,6 +564,8 @@ export class Duck extends Thing {
         if (this.respawning) {
             this.respawning = false;
             this.letGo(false);
+            this.standUp();
+            this.leaving = false;
             this.holder = 0;
             this.pushed = false;
             this.state = WALKING;
@@ -472,6 +581,8 @@ export class Duck extends Thing {
         }
         if (this.warping) {
             this.warping = false;
+            this.standUp();
+            this.leaving = false;
             this.state = WALKING;
             this.swimming = false;
             this.launch = Vec3.zero;
@@ -479,6 +590,29 @@ export class Duck extends Thing {
             body.velocity = Vec3.zero;
             body.position = this.warpTo;
             this.snap();
+        }
+        if (this.leaving) {
+            this.leaving = false;
+            body.position = this.outAt;
+            body.velocity = Vec3.zero;
+        }
+        const sits = this.state === SEATED;
+        if (shape.enabled === sits) shape.enabled = !sits;
+        if (sits) {
+            // It goes where its car goes
+            const car = this.car;
+            if (car === null) { this.standUp(); return; }
+            body.gravityScale = 0;
+            body.position = car.seat(this.place);
+            body.velocity = car.pre;
+            body.rotation = Quat.identity;
+            body.angularVelocity = Vec3.zero;
+            this.pre = car.pre;
+            this.pushed = false;
+            this.grounded = true;
+            this.sprinting = false;
+            this.fallSpeed = 0;
+            return;
         }
         this.carried = this.holder !== 0;
         this.feel(body.position, body.velocity);
@@ -551,7 +685,7 @@ export class Duck extends Thing {
         // Walking up a hill takes it up fast too, but along the ground and not away from it
         const uphill = was && under !== null && under.normal.y > 0.8 && speed.dot(under.normal) < 2;
         this.grounded = under !== null && (falling < 2 || uphill);
-        if (this.grounded) this.ride = under !== null && under.entity instanceof Aircraft ? under.entity.speedAt(at) : Vec3.zero;
+        if (this.grounded) this.ride = under === null ? Vec3.zero : under.entity instanceof Aircraft ? under.entity.speedAt(at) : under.entity instanceof Car ? under.entity.speedAt(at) : Vec3.zero;
         if (!this.grounded) this.fallSpeed = Math.min(this.fallSpeed, falling);
         else {
             if (!was) {

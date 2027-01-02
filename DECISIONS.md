@@ -32,6 +32,21 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **A falling section breaks another building once, and its own building at most twice**, so one throw can't flatten the city.
 - **Sleeping things cost time too.** One tick costs about 2.5 ms in a quiet city and 3 ms in a wrecked one, and most of that is the engine looking at each of about 1,400 bodies. So each shop has one wide awning and not three, and objects at rest leave their step first.
 
+## Cars
+
+- **Cars are an entity of their own, `CarE`.** Cheetah wants a car's wheels named in `defineEntity`, and the 1,250 other props shouldn't carry four wheels each. `Car` extends `Prop`, so a car can still be grabbed, thrown and wrecked like before, also with ducks in it.
+- **Springs, wheels and brakes are scaled to a mass of 6 and a gravity of 32.** Cheetah's defaults are for 1,500 kg.
+- **A seated duck has no collider and goes where its car goes.** So it can't be hit by its own car, and blocks nothing. The page draws it in the seat from the car's own place, at 74% of its size, or its head would go through the roof.
+- **The first to get in drives, and three more can ride.** A car on its roof hops back onto its wheels after 50 ticks, but only with a driver.
+- **A driven car doesn't slow down when it hits a duck.** A thrown one loses 75% there, which would have stopped every drive at the first duck.
+- **It tears posts and trees loose from 7 m/s, and goes through walls from 30**, which takes a boost. At 11, a flagpole stopped it dead in the city's slow corners.
+- **A crash at 32 m/s throws everyone out**, and so does the sea.
+- **The page doesn't send where a driver looks.** The view turns with the car all the time, and each change would make every other machine play ticks again. The match doesn't need it there.
+- **Cars have a camera setting of their own**, which starts behind the car. It swings back there once the mouse has been still for a second.
+- **The engines are made by the page, not read from files**, because their pitch has to follow the car. The four nearest run at once.
+- **Measured** on January 1, 2027, with 27 parked cars in the city: 12 more draw calls (234 to 315 in three views), 13% more triangles, and no change in match time that stands out from the noise (2.9 to 3.0 ms before and after, in a headless Chrome).
+- **A full room pays a little for them.** With eight players, match time went from about 8.3 to 9.9 ms running and from 8.8 to 11.4 wrecking, on average over two runs before and three after. The runs overlap, so the size is uncertain. Standing didn't change. The likely cause is that a third of what `tests/eight.mjs` throws are cars, and an awake car now has four wheels to work out. That wasn't tested by itself.
+
 ## The maps
 
 - **Three maps in one match.** Cheetah can't load scenes on the web yet, so `Rules.choose` removes everything that was built and builds the other map a tick later. Anyone who joins gets it with the rest of the match.
@@ -129,10 +144,10 @@ January 1, 2027, on a MacBook Pro (M4 Pro) at 1920 x 1080 and medium quality. No
 | What | Target | Measured |
 |---|---|---|
 | Frame rate, one player | 60 | 120, the screen's limit, in every view and during a collapse |
-| Draw calls in a typical view | under 400 | 205 to 219 in the city, 414 with all of it in view. 71 to 190 on Sunset Keys, 94 to 210 on Mount Waddle |
-| Match time, one player | | 1.4 to 1.6 ms on average |
+| Draw calls in a typical view | under 400 | 218 to 232 in the city, 427 with all of it in view. 71 to 190 on Sunset Keys, 94 to 210 on Mount Waddle |
+| Match time, one player | | 1.5 to 1.7 ms on average |
 | Match time, two players | | 3.2 ms standing, 6.0 running, 4.6 wrecking |
-| Match time, eight players | under 6 ms on average | 3.8 ms standing, 9.3 running, 8.5 wrecking. **Missed** |
+| Match time, eight players | under 6 ms on average | 3.8 to 4.3 ms standing, 8.8 to 10.9 running, 9.7 to 12.6 wrecking, in three runs. **Missed** |
 | Menu on screen, release build, same machine | 10 s at 50 Mbps | 0.4 s. The whole game was 6.9 MB then, about 1.1 s of download at that speed, and has 0.6 MB of new sounds since |
 
 The eight players were eight browsers on one computer, which makes the numbers worse than eight computers would. After half a minute of wrecking, a frame's match time was 63 ms with all eight open, and 4.2 ms in the same wrecked city once seven were closed. How much of the eight-player miss remains on separate computers hasn't been measured.

@@ -33,13 +33,13 @@ const $ = <T extends Element>(q: string): T => document.querySelector<T>(q)!;
 /** In the order of MapId in the match. */
 const MAPS = [["Duck City", "Towers, a park and a beach"], ["Sunset Keys", "Islands joined by bridges"], ["Mount Waddle", "A peak and a frozen lake"]] as const;
 const KEYS: [string[], string][] = [
-    [["W", "A", "S", "D"], "Walk, or swim where you look"], [["Shift"], "Sprint"], [["Space"], "Jump, or swim up"], [["Shift", "Space"], "Hold for a big jump"], [["E"], "Grab"], [["Click"], "Hold, then let go to throw"],
+    [["W", "A", "S", "D"], "Walk, or swim where you look"], [["Shift"], "Sprint"], [["Space"], "Jump, or swim up"], [["Shift", "Space"], "Hold for a big jump"], [["E"], "Grab"], [["Click"], "Hold, then let go to throw"], [["F"], "Get into a car, or out"], [["Shift"], "Boost a car"], [["Space"], "Drift a car"],
     [["Right click"], "Drop"], [["Wheel"], "Push or pull what you hold"], [["P"], "Change the camera"], [["1", "2", "3", "4", "5"], "Emotes"], [["R"], "Respawn"], [["R"], "Hold to rebuild the island"],
 ];
 /** The same for a touch screen. */
 const TOUCHES: [string[], string][] = [
     [["Left thumb"], "Walk, or swim where you look"], [["To the edge"], "Sprint"], [["Drag"], "Look around"], [["Jump"], "Jump, or swim up"], [["Big jump"], "Hold, then let go"], [["Grab"], "Pick up what you look at"],
-    [["Throw"], "Hold, drag to aim, let go"], [["Drop"], "Let go of it"], [["+", "-"], "Push or pull what you hold"], [["Pause"], "Respawn, or rebuild the island"],
+    [["Throw"], "Hold, drag to aim, let go"], [["Drop"], "Let go of it"], [["+", "-"], "Push or pull it"], [["Drive"], "Get into a car, or out"], [["Pause"], "Respawn, or rebuild"],
 ];
 
 export class Ui implements Words {
@@ -160,7 +160,9 @@ export class Ui implements Words {
     setRoom(code: string, count: number) { this.room = code; $<HTMLElement>("#room").hidden = !code; $("#room-code").textContent = code; const t = `${count}/8`, c = $("#room-count"); if (c.textContent !== t) c.textContent = t; }
 
     // HUD
-    hint(key: string, text: string) { const k = key + text; if (k === this.hintText) return; this.hintText = k; this.hintBox.hidden = !text; this.hintBox.children[0]!.textContent = key; this.hintBox.children[1]!.textContent = text; }
+    hint(key: string, text: string) { this.hints(text ? [[key, text]] : []); }
+    /** Several keys and what they do. low puts them at the bottom, out of a driver's way. */
+    hints(list: readonly (readonly [string, string])[], low = false) { const k = `${low}${list.join()}`; if (k === this.hintText) return; this.hintText = k; this.hintBox.hidden = !list.length; this.hintBox.classList.toggle("low", low); this.hintBox.replaceChildren(...list.flatMap(([key, text]) => [el("kbd", {}, key), el("span", {}, text)])); }
     aim(on: boolean) { this.cross.classList.toggle("on", on); }
     charge(part: number, jump: boolean) { this.chargeBox.hidden = part <= 0.02; if (part > 0.02) { (this.chargeBox.firstElementChild as HTMLElement).style.width = `${part * 100}%`; this.chargeBox.classList.toggle("jump", jump); this.chargeBox.classList.toggle("full", part >= 1); } }
     private line(ko: boolean, ...kids: Child[]) { const li = el("li", { class: ko ? "ko" : "" }, ...kids); this.feedList.append(li); while (this.feedList.children.length > 5) this.feedList.firstElementChild!.remove(); setTimeout(() => { li.classList.add("gone"); setTimeout(() => li.remove(), 320); }, 4000); }

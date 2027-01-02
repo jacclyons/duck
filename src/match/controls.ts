@@ -15,6 +15,8 @@ export class Controls extends Input {
     @absolute reset = false;
     @accumulate grab = false;
     @accumulate drop = false;
+    /** Gets into the car beside the duck, or out of the one it is in. */
+    @accumulate use = false;
     /** Wheel notches. Up is positive, and moves the held thing away. */
     @accumulate wheel = 0;
     /** 1 to 5 for an emote this tick, or 0. */

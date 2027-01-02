@@ -3,7 +3,7 @@ import { Aircraft } from "./aircraft.js";
 import { Building } from "./building.js";
 import { City } from "./city.js";
 import { Duck } from "./duck.js";
-import { BallE, BalloonE, BlimpE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, SectionE } from "./entities.js";
+import { BallE, BalloonE, BlimpE, CarE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, SectionE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Keys } from "./keys.js";
 import { Land, MapId } from "./land.js";
@@ -43,12 +43,13 @@ export class Rules extends Simulated {
         let players: i32 = 0;
         for (const d of Duck.findAll()) if (!d.npc) players += 1;
         if (players > 1) return;
-        for (const d of Duck.findAll()) { d.letGo(false); d.aim = null; d.holder = 0; }
+        for (const d of Duck.findAll()) { d.letGo(false); d.aim = null; d.holder = 0; d.standUp(); }
         for (const e of SectionE.findAll()) { e.body.enabled = false; e.section.destroy(); }
         for (const e of ChunkE.findAll()) { e.body.enabled = false; e.chunk.destroy(); }
         for (const b of Building.findAll()) b.destroy();
         for (const e of PropE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
         for (const e of BallE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
+        for (const e of CarE.findAll()) { e.body.enabled = false; e.car.destroy(); }
         for (const e of BlimpE.findAll()) { e.body.enabled = false; e.craft.destroy(); }
         for (const e of BalloonE.findAll()) { e.body.enabled = false; e.craft.destroy(); }
         for (const e of LandE.findAll()) { e.body.enabled = false; e.land.destroy(); }
@@ -167,6 +168,10 @@ export class Rules extends Simulated {
             else p.prop.goingHome = true;
         }
         for (const p of BallE.findAll()) p.prop.goingHome = true;
+        for (const c of CarE.findAll()) {
+            if (c.car.extra) c.car.destroy();
+            else c.car.goingHome = true;
+        }
         for (const a of Aircraft.findAll()) a.returning = true;
         for (const d of Duck.findAll()) d.respawning = true;
         View({ verified: true }, () => hooks.worldReset(name));

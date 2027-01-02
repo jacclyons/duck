@@ -152,6 +152,8 @@ input[type="checkbox"]:focus-visible { outline: 3px solid var(--cyan); outline-o
 #charge.jump i { background: linear-gradient(#ffe88f, #ffc400 50%, #ff9f0a); }
 #charge.full { box-shadow: 0 0 0 3px #fff, 0 2px 7px #1b4f7355; }
 #hint { position: absolute; left: 50%; top: calc(50% + 74px); transform: translateX(-50%); display: flex; align-items: center; gap: 9px; white-space: nowrap; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #1b4f73, 0 0 5px #1b4f73cc; }
+#hint span:not(:last-child) { margin-right: 14px; } #hint.low { top: auto; bottom: calc(var(--b) + 16px); }
+.driving #crosshair { display: none; }
 #again { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); padding: 13px 30px; border-radius: 28px; background: #fffffff0; box-shadow: 0 4px 12px #1b4f7355; font-size: 22px; font-weight: 800; }
 #stats { position: absolute; left: 18px; bottom: 18px; padding: 8px 14px; border-radius: 12px; background: #ffffffe6; font: 500 14px/1.5 ui-monospace, monospace; white-space: pre; }
 #tags { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
@@ -186,6 +188,10 @@ input[type="checkbox"]:focus-visible { outline: 3px solid var(--cyan); outline-o
 #touch [data-do="drop"] { right: calc(var(--r) + 14px); bottom: calc(var(--b) + 112px); width: 62px; height: 62px; }
 #touch [data-do="far"], #touch [data-do="near"] { width: 46px; height: 46px; bottom: calc(var(--b) + 188px); }
 #touch [data-do="far"] { right: calc(var(--r) - 4px); } #touch [data-do="near"] { right: calc(var(--r) + 56px); }
+#touch [data-do="ride"] { right: calc(var(--r) + 14px); bottom: calc(var(--b) + 112px); width: 66px; height: 66px; font-size: 13px; color: #0b5f8c; }
+#touch:not(.near-car, .riding) [data-do="ride"], #touch.holding [data-do="ride"], #touch.riding [data-do="big"], #touch.passenger :is([data-do="main"], [data-do="jump"]) { display: none; }
+#touch.riding [data-do="main"] { opacity: 1; }
+.touch #hint.low { bottom: auto; top: calc(var(--t) + 56px); }
 #touch:not(.holding) :is([data-do="drop"], [data-do="near"], [data-do="far"]) { display: none; }
 #touch .top { position: absolute; left: var(--l); top: var(--t); display: flex; gap: 12px; pointer-events: none; }
 #touch .top button, #touch .emotes button { position: relative; pointer-events: auto; }

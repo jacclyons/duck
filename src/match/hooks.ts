@@ -28,5 +28,8 @@ export const hooks = {
     bonk(_by: number, _victim: number, _byName: string, _victimName: string, _ko: boolean, _at: Vec3, _speed: number): void {},
     /** A player earned DuckDollars for what happened here. Confirmed only, so that nobody is paid for a guess. */
     paid(_to: number, _amount: number, _at: Vec3): void {},
+    /** A duck gets into a car, or out of it. */
+    door(_at: Vec3, _mine: boolean, _into: boolean): void {},
+    honk(_at: Vec3, _style: number): void {},
     worldReset(_name: string): void {},
 };

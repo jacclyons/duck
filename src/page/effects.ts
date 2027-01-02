@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Style } from "../match/city.js";
+import type { Car } from "../match/car.js";
 import type { Duck } from "../match/duck.js";
 import { hooks } from "../match/hooks.js";
 import { DUCK_HEIGHT, KO_SPEED, RAGDOLL, WATER_Y } from "../match/tuning.js";
@@ -19,6 +20,7 @@ export interface Words { bonk(ko: boolean, at: THREE.Vector3): void; feed(by: st
 const FEET = DUCK_HEIGHT / 2 - 0.1;
 const C = (h: string) => new THREE.Color(h);
 const DUST = [C("#f3f7fa"), C("#ffffff"), C("#e4ecf1")], GLASS = [C("#bfeafb"), C("#dff6ff"), C("#9fdcf6")], WHITE = [C("#ffffff"), C("#dfe7ec"), C("#c9d5dd")], WOOD = [C("#d99a55"), C("#b87a3c"), C("#f0c890")], GREEN = [C("#5db81e"), C("#8fdb2f"), C("#3f8f14")], WATER = [C("#9be8f5"), C("#dffaff"), C("#5cc8f0")], GOLD = [C("#ffe38a"), C("#ffffff")], SMOKE = [C("#2c2a2b"), C("#3b3836"), C("#4d4946")], EMBER = [C("#ffb347"), C("#ff7a1f")], SOOT = [C("#2b2623"), C("#3d3530"), C("#5a4a3e")];
+const WHITE_SMOKE = [C("#ffffff"), C("#eef4f8"), C("#dfe9ef")];
 const spot = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 const pick = <T>(l: readonly T[]): T => l[Math.floor(rnd() * l.length)]!;
 
@@ -29,7 +31,7 @@ export class Effects {
     /** Places where something crashed and still burns, and until when. */
     private sites: { at: THREE.Vector3; wide: number; until: number; due: number }[] = []; private now = 0;
     private readonly a = new THREE.Vector3(); private readonly v = new THREE.Vector3();
-    private readonly eye = new THREE.Vector3();
+    private readonly eye = new THREE.Vector3(); private readonly turn = new THREE.Quaternion();
     private heldBefore = false; private stepped = 0;
     /** How much small debris the quality setting allows. */
     budget = 1;
@@ -137,10 +139,22 @@ export class Effects {
         };
         h.downed = (by, byName, blimp) => { words.feed(byName || this.nameOf(by), blimp ? "the blimp" : "a balloon", true); if (this.me()?.id === by) words.mark(true); };
         h.paid = (to, amount, at) => { if (this.me()?.id !== to) return; this.earn(amount); audio.play("coins", { volume: Math.min(1.5, 0.6 + amount / 120) }); words.paid(amount, new THREE.Vector3(at.x, at.y - 0.5, at.z)); }; // under the BONK!, which starts a meter above
+        h.door = (at, mine, into) => { audio.door(at, into); if (mine) feel.hit(0.04); };
+        h.honk = (at, look) => audio.honk(at, look);
         h.worldReset = (name) => { this.sites = []; this.debris.clear(); words.reset(name); audio.play("city_reset"); };
     }
 
-    tick(dt: number, t: number, eye: THREE.Vector3, ducks: readonly Duck[], city: { falling(): { x: number; y: number; z: number; wide: number; speed: number }[]; solids: readonly Solid[] }) {
+    /** What comes off a car somebody drives: dust where its tires slide, flames from the back in a boost, and smoke from a wreck. */
+    private drive(c: Car, slip: number) {
+        const o = c.rotation, back = (x: number, y: number, z: number) => { this.v.set(x, y, z).applyQuaternion(this.turn.set(o.x, o.y, o.z, o.w)); return { x: c.position.x + this.v.x, y: c.position.y + this.v.y, z: c.position.z + this.v.z }; }, speed = Math.hypot(c.pre.x, c.pre.z), b = Math.min(1, this.budget + 0.25);
+        if (this.near(c.position) > 140) return;
+        if (slip > 0.28 && speed > 5) for (const s of [-0.8, 0.8]) if (rnd() < b) this.puff(back(s, -0.65, -1.35), 2, 0.25, 1.4, 0.75, 0.9, 0.4, WHITE_SMOKE, 0.6);
+        if (c.boost && c.gas > 0) for (const s of [-0.2, 0.2]) if (rnd() < b) this.flame(back(s, -0.45, -2.2), 0.55 + rnd() * 0.3, { x: c.pre.x * 0.75, y: 0, z: c.pre.z * 0.75 });
+        if (c.boost && c.gas > 0 && speed > 20 && rnd() < 0.6 * b) this.puff(back(0, -0.6, -2), 1, 0.7, 1, 0.6, 0.6, 0.3, DUST, 0.5);
+        if (c.wreck > 1 && rnd() < 0.5 * b) this.smoke(back(0, 0.35, 1.3), 0.6, { x: c.pre.x * 0.3, y: 1.2, z: c.pre.z * 0.3 });
+    }
+
+    tick(dt: number, t: number, eye: THREE.Vector3, ducks: readonly Duck[], cars: readonly { car: Car; slip: number }[], city: { falling(): { x: number; y: number; z: number; wide: number; speed: number }[]; solids: readonly Solid[] }) {
         this.eye.copy(eye);
         const me = this.me(), held = !!me && me.holder !== 0;
         // Someone just threw this player
@@ -150,6 +164,7 @@ export class Effects {
         if (this.stepped > 0.07) {
             this.stepped = 0;
             for (const d of ducks) { const speed = Math.hypot(d.pre.x, d.pre.z); if (d.grounded && d.sprinting && speed > 11 && rnd() < 0.5) this.puff({ x: d.position.x, y: d.position.y - FEET, z: d.position.z }, 1, 0.3, 1, 0.45, 0.5, 0.3, DUST, 0.4); if (d.state === RAGDOLL && speed > 12) this.puff({ x: d.position.x, y: d.position.y, z: d.position.z }, 1, 0.5, 0.6, 0.7, 0.6, 0.3, DUST, 0.5); }
+            for (const { car, slip } of cars) this.drive(car, slip);
             for (const d of ducks) if (d.trail) this.flair.trail(d.trail, d.position, d.pre);
             for (const d of ducks) if (d.swimming && d.position.y < WATER_Y - 1) this.bubble({ x: d.position.x, y: d.position.y + 0.3, z: d.position.z }, Math.hypot(d.pre.x, d.pre.y, d.pre.z) > 4 ? 2 : rnd() < 0.2 ? 1 : 0, 0.7, 0.8);
             for (const f of city.falling()) if (f.speed > 3) { this.puff({ x: f.x, y: f.y, z: f.z }, 3, f.wide, 3, 2.6, 1.7, 1); if (rnd() < 0.5) this.bits(Bit.Brick, 2, f, f.wide, { x: 0, y: 0, z: 0 }, 5, 0.4, WHITE); this.glitter(f, f.wide, 3, 1.4); }

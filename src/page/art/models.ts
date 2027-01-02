@@ -1,4 +1,5 @@
 import { Kind } from "../../match/kinds.js";
+import { carBody } from "./cars.js";
 import { Kit, random, Tile } from "./kit.js";
 
 // A model for every kind of loose thing, centered on its collider. Tint 1 takes the object's own color.
@@ -6,7 +7,7 @@ const WHITE = "#f7fbfd", GRAY = "#cfdbe3", STEEL = "#aebfcc", DARK = "#33414f", 
 
 /** Colors each kind comes in. */
 export const TINTS: Record<number, string[]> = {
-    [Kind.Crate]: ["#ffffff", "#ffe2b8"], [Kind.Car]: ["#ff4f7f", "#ffbe00", "#28a8f0", "#8cd600", "#ffffff", "#ff8a1f", "#22c3c9", "#b48cff"],
+    [Kind.Crate]: ["#ffffff", "#ffe2b8"], [Kind.Car]: ["#ff4f7f", "#ffbe00", "#28a8f0", "#8cd600", "#ff5a36", "#ff8a1f", "#1fc8b4", "#ff7ac8"],
     [Kind.Scooter]: ["#7fe0cf", "#ff8fb8", "#ffd34d", "#8fd0ff"], [Kind.Vending]: ["#ff4f6d", "#1a8ce8", "#8cd600"], [Kind.Mailbox]: ["#ff4f5e", "#1a8ce8"],
     [Kind.Trash]: ["#8cd600", "#28a8f0", "#ffbe00"], [Kind.Umbrella]: ["#ff5fa2", "#28a8f0", "#ffbe00", "#ff8a1f"], [Kind.CafeTable]: ["#ffffff", "#ffe08a", "#bfeafb"],
     [Kind.Chair]: ["#ff8a1f", "#8cd600", "#28a8f0", "#ff5fa2"], [Kind.Bench]: ["#ffffff", "#ffe08a"], [Kind.BeachBall]: ["#ff4f6d", "#28a8f0", "#ff8a1f"],
@@ -74,11 +75,7 @@ export function model(kind: number): Kit {
             wheel(k, 0, -0.43, 0.66, 0.22, 0.12); wheel(k, 0, -0.43, -0.6, 0.22, 0.12); k.color("#ffffff", 1).at(0, -0.14, -0.5, (q) => q.soft(0.42, 0.46, 0.86, 0.18)).at(0, -0.36, 0.12, (q) => q.soft(0.36, 0.09, 0.7, 0.04)).at(0, -0.02, 0.5, (q) => q.soft(0.46, 0.72, 0.1, 0.05), -0.22).at(0, -0.24, 0.68, (q) => q.soft(0.17, 0.12, 0.46, 0.05)); k.color("#8a5a3a").at(0, 0.14, -0.46, (q) => q.soft(0.34, 0.12, 0.76, 0.06));
             k.color(STEEL).bar([0, 0.2, 0.55], [0, 0.48, 0.46], 0.035, 8).bar([-0.32, 0.5, 0.4], [0.32, 0.5, 0.4], 0.025, 8); k.color(DARK).bar([0.2, 0.5, 0.4], [0.34, 0.5, 0.4], 0.04, 8).bar([-0.2, 0.5, 0.4], [-0.34, 0.5, 0.4], 0.04, 8); k.color("#fff6d8").at(0, 0.42, 0.55, (q) => q.ball(0.11, 10, 7)); k.color(STEEL); for (const s of [-1, 1]) k.at(s * 0.28, 0.6, 0.42, (q) => q.ball(0.07, 8, 5, 1)); k.color("#ffe9ae").at(0, -0.02, -0.96, (q) => q.ball(0.08, 8, 5)); break;
         }
-        case Kind.Car: {
-            k.color("#ffffff", 1).at(0, -0.2, 0, (q) => q.soft(1.92, 0.62, 4.1, 0.26)).at(0, 0.02, 1.35, (q) => q.soft(1.72, 0.4, 1.3, 0.18)); k.at(0, 0.3, -0.35, (q) => { q.color(GLASS).soft(1.62, 0.74, 2.2, 0.3); q.color("#ffffff", 1).at(0, 0.33, 0, (r) => r.soft(1.52, 0.16, 1.78, 0.07)); for (const s of [-1, 1]) q.at(s * 0.79, 0, -0.1, (r) => r.soft(0.07, 0.68, 0.12, 0.03)); });
-            k.color(WHITE).at(0, -0.36, 2.02, (q) => q.soft(1.84, 0.2, 0.18, 0.08)).at(0, -0.36, -2.02, (q) => q.soft(1.84, 0.2, 0.18, 0.08)); for (const s of [-1, 1]) { k.color("#fffbe6").at(s * 0.66, -0.06, 1.98, (q) => q.ball(0.19, 12, 8)); k.color(STEEL).at(s * 0.66, -0.06, 1.97, (q) => q.torus(0.2, 0.035, 14, 6), Math.PI / 2); k.color("#ff3b4e").at(s * 0.7, -0.06, -2.02, (q) => q.soft(0.3, 0.16, 0.08, 0.04)); k.color("#ffffff", 1).at(s * 0.98, 0.16, 0.66, (q) => q.soft(0.22, 0.16, 0.12, 0.05)); k.color(STEEL).at(s * 0.97, -0.08, -0.3, (q) => q.soft(0.04, 0.05, 0.24, 0.02)); for (const z of [-1, 1]) { wheel(k, s * 0.86, -0.42, z * 1.26, 0.33, 0.26); k.color(DARK).at(s * 0.8, -0.34, z * 1.26, (q) => q.cyl(0.42, 0.42, 0.34, 16, 0.02), 0, 0, Math.PI / 2); } }
-            k.color(DARK).at(0, -0.14, 2.05, (q) => q.soft(0.72, 0.1, 0.06, 0.03)); k.color(WHITE).at(0, -0.37, 2.12, (q) => q.soft(0.4, 0.13, 0.03, 0.01)); break;
-        }
+        case Kind.Car: return carBody(0); // the other bodies are in cars.ts, and props.ts picks one
         case Kind.Bench: k.use(Tile.Planks).color(WOOD, 1); for (let i = 0; i < 4; i++) k.at(0, -0.02, 0.28 - i * 0.16, (q) => q.soft(2.15, 0.07, 0.13, 0.025)); for (let i = 0; i < 3; i++) k.at(0, 0.16 + i * 0.15, -0.31 - i * 0.03, (q) => q.soft(2.15, 0.12, 0.06, 0.025), -0.18); k.use(Tile.Plain).color(WHITE); for (const s of [-0.85, 0.85]) { k.at(s, -0.06, 0.02, (q) => q.soft(0.09, 0.07, 0.72, 0.03)).bar([s, -0.08, 0.3], [s, -0.49, 0.34], 0.045, 8).bar([s, -0.08, -0.26], [s, -0.49, -0.34], 0.045, 8).bar([s, -0.08, -0.3], [s, 0.49, -0.4], 0.045, 8); k.at(s, 0.2, 0.06, (q) => q.soft(0.07, 0.05, 0.6, 0.02)).bar([s, 0.2, 0.32], [s, -0.06, 0.32], 0.03, 6); } break;
         case Kind.Umbrella: k.color(WHITE).at(0, -0.1, 0, (q) => q.cyl(0.045, 0.045, 2.6, 8)); k.at(0, -1.34, 0, (q) => q.cyl(0.36, 0.3, 0.1, 16, 0.04)); for (let i = 0; i < 8; i++) { k.color("#ffffff", i % 2 ? 0 : 1).push(0, 0.82, 0, 0, i * Math.PI / 4, 0); k.lathe([[1.3, -0.12], [1.28, 0], [0.9, 0.24], [0.45, 0.44], [0.02, 0.52]], 4, Math.PI / 4); k.lathe([[0.02, 0.49], [0.45, 0.41], [0.9, 0.21], [1.27, -0.02]], 4, Math.PI / 4); k.pop(); } k.color("#ffbe00").at(0, 1.37, 0, (q) => q.ball(0.07, 8, 5)); break;
         case Kind.Hydrant: k.color("#ffffff", 1).at(0, -0.08, 0, (q) => q.cyl(0.19, 0.17, 0.72, 14)).at(0, -0.46, 0, (q) => q.cyl(0.27, 0.27, 0.08, 14)).at(0, 0.26, 0, (q) => q.cyl(0.24, 0.24, 0.07, 14)).at(0, 0.3, 0, (q) => q.lathe([[0.2, 0], [0.16, 0.1], [0.06, 0.16], [0, 0.17]], 14)); k.color(WHITE); for (const s of [-1, 1]) k.at(s * 0.22, 0.06, 0, (q) => q.cyl(0.09, 0.09, 0.14, 10), 0, 0, Math.PI / 2); k.at(0, 0.02, 0.2, (q) => q.cyl(0.12, 0.12, 0.14, 10), Math.PI / 2).at(0, 0.48, 0, (q) => q.cyl(0.05, 0.05, 0.06, 6)); break;

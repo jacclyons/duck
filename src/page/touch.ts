@@ -1,4 +1,5 @@
 import type { Duck } from "../match/duck.js";
+import { SEATED } from "../match/tuning.js";
 import type { PlayerInput } from "./input.js";
 
 /** How far the thumb goes from the middle of the stick, and how much of that is walking. Past it, the duck sprints. */
@@ -16,6 +17,8 @@ const ICONS = {
     grab: `<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>`,
     throw: `<path d="M4 12h15M13 5l7 7-7 7"/>`,
     drop: `<path d="M12 4v12M6 11l6 6 6-6M5 21h14"/>`,
+    ride: `<path d="M3 15v-3l3-1 2.500-5h7l2.500 5 3 1v3M3 15h18M6 11h12"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>`,
+    honk: `<path d="M4 10v4h3l5 4V6L7 10zM16 9c1.500 2 1.500 4 0 6M19 7c2.500 3.500 2.500 6.500 0 10"/>`,
     near: `<path d="M5 12h14"/>`, far: `<path d="M5 12h14M12 5v14"/>`,
 };
 const EMOTES = ["Spin", "Dance", "Flip", "Point", "Quack"];
@@ -24,14 +27,14 @@ type Finger = { kind: "stick" | "look" | "button"; x: number; y: number; button?
 /** The controls on the screen of a phone or a tablet. They press the same keys as a keyboard, so the match can't tell them apart. */
 export class TouchControls {
     private readonly root = document.createElement("div"); private readonly stick = document.createElement("div"); private readonly knob = document.createElement("i"); private readonly emotes = document.createElement("div");
-    private readonly main: HTMLButtonElement; private readonly fingers = new Map<number, Finger>(); private holding = false; private aiming = false; private on = false;
+    private readonly main: HTMLButtonElement; private readonly fingers = new Map<number, Finger>(); private readonly rider: HTMLButtonElement; private readonly jump: HTMLButtonElement; private seat = -1; private beside = false; private holding = false; private aiming = false; private on = false;
 
     constructor(private readonly input: PlayerInput, private readonly wake: () => void) {
         const r = this.root; r.id = "touch"; r.hidden = true; this.stick.id = "stick"; this.stick.append(this.knob);
         const top = document.createElement("div"); top.className = "top"; top.append(this.button("pause", "Pause"), this.button("view", "Change the camera"), this.button("emotes", "Emotes"));
         this.emotes.className = "emotes"; this.emotes.hidden = true; EMOTES.forEach((name, i) => { const b = document.createElement("button"); b.dataset.do = `emote${i + 1}`; b.textContent = name; this.emotes.append(b); });
-        this.main = this.button("main", "Grab", true);
-        r.append(this.stick, top, this.emotes, this.button("near", "Pull closer"), this.button("far", "Push away"), this.button("drop", "Drop", true), this.button("big", "Big jump", true), this.button("jump", "Jump", true), this.main);
+        this.main = this.button("main", "Grab", true); this.rider = this.button("ride", "Drive", true); this.jump = this.button("jump", "Jump", true);
+        r.append(this.stick, top, this.emotes, this.button("near", "Pull closer"), this.button("far", "Push away"), this.button("drop", "Drop", true), this.button("big", "Big jump", true), this.rider, this.jump, this.main);
         document.body.append(r); this.dress();
         r.addEventListener("pointerdown", (e) => this.down(e)); r.addEventListener("pointermove", (e) => this.move(e));
         for (const end of ["pointerup", "pointercancel", "lostpointercapture"] as const) r.addEventListener(end, (e) => this.up(e.pointerId));
@@ -48,15 +51,16 @@ export class TouchControls {
     /** The main button grabs, and throws once something is held. */
     private dress() {
         this.root.classList.toggle("holding", this.holding); this.root.classList.toggle("aiming", this.aiming || this.holding);
-        const label = this.holding ? "Throw" : "Grab"; if (this.main.getAttribute("aria-label") === label) return;
-        this.main.setAttribute("aria-label", label); this.main.querySelector("span")!.textContent = label; this.main.querySelector("svg")!.innerHTML = this.holding ? ICONS.throw : ICONS.grab;
+        const sits = this.seat >= 0; this.root.classList.toggle("riding", sits); this.root.classList.toggle("passenger", this.seat > 0); this.root.classList.toggle("near-car", this.beside);
+        this.name(this.main, sits ? "Honk" : this.holding ? "Throw" : "Grab", sits ? ICONS.honk : this.holding ? ICONS.throw : ICONS.grab); this.name(this.rider, sits ? "Get out" : "Drive", ICONS.ride); this.name(this.jump, sits ? "Drift" : "Jump", ICONS.jump);
     }
+    private name(b: HTMLButtonElement, label: string, icon: string) { if (b.getAttribute("aria-label") === label) return; b.setAttribute("aria-label", label); b.querySelector("span")!.textContent = label; b.querySelector("svg")!.innerHTML = icon; }
     /** Each frame: shows what the duck can do now, and nothing while a menu is open. */
     show(me: Duck | undefined, playing: boolean) {
         const on = playing && this.input.touch && this.input.enabled;
         if (on !== this.on) { this.on = on; this.root.hidden = !on; this.emotes.hidden = true; if (!on) for (const id of [...this.fingers.keys()]) this.up(id); }
-        const holding = !!me?.hold, aiming = !!me?.aim; if (holding === this.holding && aiming === this.aiming) return;
-        this.holding = holding; this.aiming = aiming; this.dress();
+        const holding = !!me?.hold, aiming = !!me?.aim, seat = me?.state === SEATED ? me.place : -1, beside = !!me?.lift; if (holding === this.holding && aiming === this.aiming && seat === this.seat && beside === this.beside) return;
+        this.seat = seat; this.beside = beside; this.holding = holding; this.aiming = aiming; this.dress();
     }
 
     private press(name: string): (() => void) | undefined {
@@ -68,7 +72,8 @@ export class TouchControls {
             case "emotes": this.emotes.hidden = !this.emotes.hidden; return;
             case "jump": return hold("Space");
             case "big": return hold("ShiftLeft", "Space");
-            case "main": return this.holding ? hold("Mouse0") : hold("KeyE");
+            case "main": return this.holding || this.seat >= 0 ? hold("Mouse0") : hold("KeyE");
+            case "ride": return hold("KeyF");
             case "drop": i.letGo(); return;
             case "near": case "far": { const step = name === "far" ? 0.5 : -0.5, go = () => i.push(step); go(); const t = setInterval(go, 60); return () => clearInterval(t); }
         }

@@ -56,7 +56,7 @@ Wrecking things earns DuckDollars:
 | What you do | DuckDollars |
 |---|---|
 | Break a piece of a building, or make it fall | 1 each. A tower that comes down brings a few hundred |
-| Tear a tree or a lamp post loose with a throw | 5 |
+| Tear a tree or a lamp post loose with a throw or a car | 5 |
 | Obliterate one of the city's ducks | 25 |
 | Obliterate a player | 100 |
 | Bring down a balloon | 150 |
@@ -83,11 +83,23 @@ To add something to the shop, give it a new number, a name and a price in `src/p
 | Mouse wheel | Push or pull what you hold |
 | Left mouse button | Hold to charge a throw, release to throw |
 | Right mouse button | Drop |
-| P | First or third person |
+| F | Get into the car beside you, or out of it |
+| P | First or third person. Cars remember their own choice |
 | 1 to 5 | Spin, dance, backflip, point, silent quack |
 | R | Tap to send your duck back. Hold to rebuild the map for everyone |
 | Esc | Pause menu. The match keeps running |
 | I | Frame rate and match time |
+
+In a car:
+
+| Input | Action |
+|---|---|
+| W and S | Drive, and brake or back up |
+| A and D | Steer |
+| Shift | Boost. At full boost the car goes through walls |
+| Space | Drift |
+| Left mouse button | Honk, which scares the city's ducks |
+| F | Get out. At speed that is a tumble |
 
 ### On a phone or tablet
 
@@ -97,6 +109,7 @@ To add something to the shop, give it a new number, a name and a price in `src/p
 | Drag anywhere else | Look, also while a finger holds a button |
 | Jump, Big jump | Tap to jump. Hold Big jump to charge it, let go to launch |
 | Grab | Grab what's under the crosshair. It lights up when there is something |
+| Drive, Get out | Shows beside a car, and in one. In a car, Jump becomes Drift and Grab becomes Honk |
 | Throw, Drop, + and - | In place of Grab while you hold something. Hold Throw to charge it, drag to aim, let go |
 | The three round buttons | Pause, first or third person, emotes |
 
@@ -128,6 +141,7 @@ A sound can also list `files` of any name, and then it plays one of them at rand
 - `src/game`: written by the build. Don't edit it.
 - `src/page/shop.ts`, `booth.ts` and `wallet.ts`: the shop, the duck in it, and the money. `outfits.ts` and `flair.ts` draw what ducks wear and leave behind.
 - `src/page/rooms.ts`: the list of open rooms. `tests/lobbies.ts` stands in for PurrNet's service on your own computer.
+- `src/match/car.ts`: the cars. `src/page/art/cars.ts` has their four bodies, and `src/page/motor.ts` makes the sound of their engines. `node tests/drive.mjs` drives them.
 - `src/page/touch.ts`: the controls on a touch screen. `public/manifest.json` and `public/icons` are for the Home Screen. `node tests/phone.mjs` plays with fingers.
 - `tests`: scripts that play the game in Chrome, such as `node tests/destruction.mjs`. Each starts and stops its own server.
 - `DECISIONS.md`: why things are the way they are, and what was measured.

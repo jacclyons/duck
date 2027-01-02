@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import { Motors, type Running } from "./motor.js";
 
 /** Every sound in src/sfx. A new file there starts to play as soon as its name matches one below. */
 const FILES = import.meta.glob<string>("../sfx/*.{mp3,wav,ogg,m4a}", { eager: true, query: "?url", import: "default" });
@@ -75,6 +76,7 @@ export class Audio {
     private tune: HTMLAudioElement | null = null; private wantMusic = false; private under = false; private pace = 1;
     private loop: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
     effectsVolume = 0.7; musicVolume = 0.35;
+    private motors: Motors | null = null;
 
     /** Browsers only start sound after a click or a key. */
     start() {
@@ -83,6 +85,7 @@ export class Audio {
         this.effects = c.createGain(); this.music = c.createGain();
         const limit = c.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.connect(c.destination);
         this.water = new BiquadFilterNode(c, { type: "lowpass", frequency: this.under ? MUFFLED : c.sampleRate / 2 });
+        this.motors = new Motors(c, this.effects, NEAR, FADE);
         this.effects.connect(limit); this.music.connect(this.water).connect(limit); this.volumes(this.effectsVolume, this.musicVolume);
         for (const name of Object.keys(MANIFEST) as Sound[]) {
             const entry: Entry = MANIFEST[name], takes: Take[] = []; this.takes.set(name, takes);
@@ -142,6 +145,10 @@ export class Audio {
         if (!this.loop) { const source = c.createBufferSource(), gain = c.createGain(); source.buffer = buffer; source.loop = true; source.loopStart = from; source.loopEnd = to; gain.gain.value = volume; source.connect(gain).connect(this.effects); source.start(); this.loop = { source, gain }; }
         this.loop.source.playbackRate.setTargetAtTime(0.8 + part * 0.8, c.currentTime, 0.05);
     }
+    /** The engines of the cars somebody drives now. */
+    engines(cars: readonly Running[]) { if (this.ctx?.state === "running") this.motors?.show(cars, this.ear); }
+    honk(at: { x: number; y: number; z: number }, look: number) { if (this.ctx?.state === "running") this.motors?.honk(at, look); }
+    door(at: { x: number; y: number; z: number }, into: boolean) { if (this.ctx?.state === "running") this.motors?.door(at, into); }
     listen(camera: THREE.Camera) {
         const c = this.ctx; if (!c) return;
         const l = c.listener, e = camera.matrixWorld.elements; this.ear.x = e[12]!; this.ear.y = e[13]!; this.ear.z = e[14]!;

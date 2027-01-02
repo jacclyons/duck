@@ -113,6 +113,34 @@ export const PAY_BLIMP = 300;
 /** The same duck only pays again after this long. */
 export const PAY_AGAIN = 180;
 
+/** What a car's engine aims for, in meters a second and that much more each second. Its tires hold it back, so it levels off at 23, and at 35 with Shift, which boosts it. */
+export const CAR_SPEED = 26;
+export const CAR_ACCELERATION = 15;
+export const BOOST_SPEED = 39;
+export const BOOST_ACCELERATION = 26;
+export const CAR_SEATS = 4;
+/** Where a seat is from the middle of its car: to its side, up, and along it in front and behind. */
+export const SEAT_X = 0.36;
+export const SEAT_Y = 0.3;
+export const SEAT_FRONT = 0.1;
+export const SEAT_BACK = -0.78;
+/** How near its side a duck has to be to get in. */
+export const CAR_REACH = 2.2;
+/** From this speed on a driven car knocks over trees and lamps, and from RAM_SPEED on it goes through walls, which takes a boost. */
+export const PLOW_SPEED = 7;
+export const RAM_SPEED = 30;
+export const RAM_PUNCH = 0.6;
+export const RAM_KEEP = 0.9;
+/** A car that is hit or crashes this hard throws out everybody in it. */
+export const EJECT_SPEED = 32;
+/** Getting out faster than this is a tumble. */
+export const BAIL_SPEED = 11;
+/** A car on its roof hops back onto its wheels after this long. */
+export const RIGHT_TICKS = 50;
+export const HONK_TICKS = 18;
+
 export const WALKING = 0;
 export const RAGDOLL = 1;
 export const HELD = 2;
+/** In a car. */
+export const SEATED = 3;

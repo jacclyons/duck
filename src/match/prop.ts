@@ -4,7 +4,7 @@ import {
 import { Building, Chunk } from "./building.js";
 import { Calc } from "./calc.js";
 import { Duck } from "./duck.js";
-import { BallE, PropE } from "./entities.js";
+import { BallE, CarE, PropE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Kind, Kinds } from "./kinds.js";
 import { Land } from "./land.js";
@@ -51,6 +51,12 @@ export class Prop extends Thing {
                 position: at, rotation: spin, body: { mass: Kinds.massOf(kind), asleep: true }, ball: { bounce: snow ? 0.05 : 0.75 },
                 prop: { kind: kind, size: size, home: at, homeTurn: spin, extra: extra, born: Match.tick, punch: snow ? 0.95 : 0.85 },
             }).prop;
+        }
+        if (kind === Kind.Car) {
+            return CarE.spawn({
+                position: at, rotation: spin, body: { mass: Kinds.massOf(kind), asleep: !extra },
+                car: { kind: kind, size: size, home: at, homeTurn: spin, extra: extra, born: Match.tick, punch: Kinds.punchOf(kind) },
+            }).car;
         }
         return PropE.spawn({
             position: at, rotation: spin, body: { mass: Kinds.massOf(kind), asleep: !extra }, box: { size: size },

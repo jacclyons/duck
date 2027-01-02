@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { Kind } from "../match/kinds.js";
+import type { Car } from "../match/car.js";
 import type { Prop } from "../match/prop.js";
 import { CHARRED } from "../match/tuning.js";
+import { carBody, carGlass, carHood, carWheel, carWreck, LOOKS } from "./art/cars.js";
 import { Kit, Tile } from "./art/kit.js";
 import { model, TINTS } from "./art/models.js";
 import { Crowd, vinyl } from "./art/vinyl.js";
@@ -35,8 +37,8 @@ export class PropView {
     private readonly tints: THREE.Color[][] = [];
     private readonly blades: Crowd;
     private readonly letters = lettering(90); private lettersN = 0;
-    private readonly hood: Crowd; private readonly door: Crowd;
-    private readonly frustum = new THREE.Frustum(); private readonly pm = new THREE.Matrix4(); private readonly ball = new THREE.Sphere();
+    private readonly bodies: Crowd[] = []; private readonly glass: Crowd[] = []; private readonly wheels: Crowd; private readonly hood: Crowd; private readonly wreck: Crowd;
+    private readonly one = new THREE.Vector3(); private readonly frustum = new THREE.Frustum(); private readonly pm = new THREE.Matrix4(); private readonly ball = new THREE.Sphere();
     private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3(); private readonly m2 = new THREE.Matrix4(); private readonly q2 = new THREE.Quaternion();
     constructor(scene: THREE.Object3D, duck: THREE.BufferGeometry, map: THREE.Texture, bump: THREE.Texture, wind: { value: number }) {
         const mat = vinyl(map, bump, false), leafy = vinyl(map, bump, false);
@@ -57,11 +59,16 @@ export class PropView {
         for (let i = 0; i < 3; i++) b.push(0, 0, 0, 0, 0, (i * Math.PI * 2) / 3).at(0, 3.3, 0, (k) => k.soft(0.62, 6.2, 0.1, 0.045), 0, 0.3).pop();
         b.color("#dce6ec").at(0, 0, 0.1, (k) => k.ball(0.5, 14, 9));
         this.blades = new Crowd(b.geometry(), mat, 20); scene.add(this.blades.mesh);
-        const hood = new Kit(); hood.color("#ffffff", 1).at(0, 0, 0.6, (k) => k.soft(1.6, 0.07, 1.2, 0.03)); this.hood = new Crowd(hood.geometry(), mat, 90);
-        const door = new Kit(); door.color("#33414f").soft(0.05, 0.95, 1.1, 0.02); this.door = new Crowd(door.geometry(), mat, 180);
-        scene.add(this.hood.mesh, this.door.mesh, this.letters.mesh);
+        // Glass that shows who sits behind it
+        const clear = vinyl(map, bump, false); clear.material.customProgramCacheKey = () => "vinyl"; Object.assign(clear.material, { transparent: true, opacity: 0.24, depthWrite: false, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.6 }); clear.material.color.set("#7ad6ff");
+        for (let i = 0; i < LOOKS; i++) {
+            this.bodies.push(i ? new Crowd(carBody(i).geometry(), mat, 70) : this.crowds[Kind.Car]!);
+            const g = new Crowd(carGlass(i).geometry(), { material: clear.material }, 70); g.mesh.castShadow = false; g.mesh.renderOrder = 3; this.glass.push(g); scene.add(this.bodies[i]!.mesh, g.mesh);
+        }
+        this.wheels = new Crowd(carWheel().geometry(), mat, 400); this.hood = new Crowd(carHood().geometry(), mat, 70); this.wreck = new Crowd(carWreck().geometry(), mat, 70);
+        scene.add(this.wheels.mesh, this.hood.mesh, this.wreck.mesh, this.letters.mesh);
     }
-    show(props: readonly Prop[], camera: THREE.Camera, aim: Prop | null, time: number, hold: (at: THREE.Vector3) => void, shakeOf: (holder: number) => number) {
+    show(props: readonly Prop[], cars: readonly CarView[], camera: THREE.Camera, aim: Prop | null, time: number, hold: (at: THREE.Vector3) => void, shakeOf: (holder: number) => number) {
         this.frustum.setFromProjectionMatrix(this.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         const eye = camera.position;
         for (const p of props) {
@@ -80,20 +87,30 @@ export class PropView {
             this.m.compose(this.p, this.q, this.s);
             const tints = this.tints[kind]!, h = p.home, pick = p.style ? p.style : Math.abs(Math.floor(h.x * 7.3) + Math.floor(h.z * 3.7)), tint = kind === Kind.Rubble && p.style === CHARRED ? SOOT : tints[pick % tints.length] ?? WHITE;
             const glow = p === aim ? 1 : p.holder ? 0.6 : 0;
+            if (kind === Kind.Car) { this.car(p as Car, cars, tint, glow, f, d2); continue; }
             this.crowds[kind]!.add(this.m, tint, glow);
             if (kind === Kind.Sign && this.lettersN < 90 && d2 < 28900) {
                 this.letters.shop.setX(this.lettersN, Math.abs(Math.floor(h.x * 1.7) * 3 + Math.floor(h.z * 2.3) * 5) % SHOPS.length);
                 this.letters.mesh.setMatrixAt(this.lettersN++, this.m2.makeTranslation(0, 0, 0.145).premultiply(this.m));
             }
             if (kind === Kind.Turbine) { this.m2.makeRotationZ(p.rooted ? time * 0.9 + h.x : h.x).setPosition(0, 9.7, 1.05); this.blades.add(this.m2.premultiply(this.m), WHITE, glow); }
-            if (kind === Kind.Car && p.wreck > 1) {
-                this.q2.setFromAxisAngle(X, -0.85); this.hood.add(this.m2.compose(this.s.set(0, 0.24, 0.72), this.q2, ONE).premultiply(this.m), tint, glow);
-                this.q2.identity(); this.door.add(this.m2.compose(this.s.set(0.955, -0.08, 0), this.q2, ONE).premultiply(this.m), WHITE, glow);
-            }
         }
         const l = this.letters; l.mesh.count = this.lettersN; l.mesh.visible = this.lettersN > 0; l.mesh.instanceMatrix.needsUpdate = l.shop.needsUpdate = true; this.lettersN = 0;
         for (const c of this.crowds) c.finish();
-        this.blades.finish(); this.hood.finish(); this.door.finish();
+        for (const c of [this.blades, this.hood, this.wreck, this.wheels, ...this.bodies.slice(1), ...this.glass]) c.finish(); // the first body is the kind's own crowd
+    }
+    /** A car at this.m: its body, its glass, its four wheels as the match turns them, and what a hard hit opened. */
+    private car(c: Car, cars: readonly CarView[], tint: THREE.Color, glow: number, scale: number, d2: number) {
+        const look = c.look(), a = c.position; this.bodies[look]!.add(this.m, tint, glow); this.glass[look]!.add(this.m, WHITE, glow);
+        if (c.wreck > 1) { this.q2.setFromAxisAngle(X, -0.85); this.hood.add(this.m2.compose(this.s.set(0, 0.25, 0.74), this.q2, ONE).premultiply(this.m), tint, glow); this.wreck.add(this.m, WHITE, glow); }
+        const e = d2 < 32400 ? cars.find((x) => x.car === c) : undefined; if (!e) return;
+        for (const w of [e.frontLeft, e.frontRight, e.rearLeft, e.rearRight]) {
+            const { position: o, rotation: r } = w.worldPose(); this.q2.set(r.x, r.y, r.z, r.w);
+            this.wheels.add(this.m2.compose(this.s.set(this.p.x + (o.x - a.x) * scale, this.p.y + (o.y - a.y) * scale, this.p.z + (o.z - a.z) * scale), this.q2, this.one.setScalar(scale)), tint, glow);
+        }
     }
 }
+/** A car and its wheels, as the page reads them. */
+interface Wheel { worldPose(): { position: { x: number; y: number; z: number }; rotation: { x: number; y: number; z: number; w: number } } }
+interface CarView { readonly car: Car; readonly frontLeft: Wheel; readonly frontRight: Wheel; readonly rearLeft: Wheel; readonly rearRight: Wheel }
 const X = new THREE.Vector3(1, 0, 0), ONE = new THREE.Vector3(1, 1, 1);

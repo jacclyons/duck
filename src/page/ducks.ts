@@ -2,11 +2,12 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeVertices, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Duck } from "../match/duck.js";
-import { DUCK_HEIGHT, HELD, RAGDOLL, WALKING, WATER_Y } from "../match/tuning.js";
+import { DUCK_HEIGHT, HELD, RAGDOLL, SEATED, WALKING, WATER_Y } from "../match/tuning.js";
 import { MapId } from "../match/land.js";
 import { POND } from "./art/ground.js";
 import { shown } from "./art/land.js";
 import { Crowd, NECK, paintTime, vinyl } from "./art/vinyl.js";
+import { seatOf } from "./feel.js";
 import { type Going, Outfits, paintOf } from "./outfits.js";
 
 export const COLORS = ["#FFC400", "#4FC0FB", "#96E021", "#FB5F7B", "#B679FF", "#FF8A1F", "#22D3B6", "#FF7AC8"];
@@ -44,12 +45,14 @@ export async function loadDuck(url: string): Promise<THREE.BufferGeometry> {
     return g;
 }
 
+/** Ducks are drawn this much smaller in a car, or their heads would go through its roof. */
+const SMALL = 0.74;
 const WAVES = [1, 1.6, 0.9, 1.2, 0.5];
 /** One duck's springs. They only live on this screen. */
 class Rig {
     squash = 0; squashV = 0; lean = 0; roll = 0; step = 0; speed = 0;
     headYaw = 0; headPitch = 0; headYawV = 0; headPitchV = 0;
-    last = new THREE.Vector3(); vel = new THREE.Vector3(); dip = 0; swim = 0; dive = 0; nose = 0; air = false; seen = false; turn = 0;
+    last = new THREE.Vector3(); vel = new THREE.Vector3(); dip = 0; swim = 0; dive = 0; nose = 0; air = false; seen = false; turn = 0; small = 1;
     readonly at = new THREE.Vector3(); readonly rot = new THREE.Quaternion();
 }
 
@@ -132,7 +135,14 @@ export class DuckView {
             // Squash and tilt from the feet and not from the middle
             const foot = this.v.set(0, -1.2, 0).applyQuaternion(this.q.setFromEuler(this.e.set(d.state === WALKING && d.emote !== 3 ? pitch : 0, yaw, d.state === WALKING ? roll : 0, "YXZ")));
             if (walking && !swims && !(d.emote === 3 && t < long)) { r.at.x -= foot.x * DRAWN; r.at.z -= foot.z * DRAWN; r.at.y += (-1.2 - foot.y * sy) * DRAWN; }
-            this.m.compose(r.at, r.rot, this.s.set(sx, sy, sx).multiplyScalar(DRAWN));
+            const car = d.state === SEATED ? d.car : null;
+            r.small += ((car ? SMALL : 1) - r.small) * (1 - Math.exp(-dt * 14));
+            if (car) {
+                // It sits in its seat, looks over the hood, and leans out of a turn
+                const o = car.rotation, fast = Math.min(1, flat / 20); r.roll += ((d.place ? 0 : car.turn) * fast * 0.3 - r.roll) * (1 - Math.exp(-dt * 7));
+                r.rot.set(o.x, o.y, o.z, o.w).multiply(this.q2.setFromEuler(this.e.set(0, Math.PI, r.roll, "YXZ"))); seatOf(car, d.place, r.at); r.headYaw = Math.max(-0.7, Math.min(0.7, r.headYaw + (d.place ? Math.sin(time * 0.8 + d.id) * 0.02 : car.turn * 0.03)));
+            }
+            this.m.compose(r.at, r.rot, this.s.set(sx, sy, sx).multiplyScalar(DRAWN * r.small));
             hold(d.id, this.m);
             this.hq.setFromEuler(this.e.set(r.headPitch, r.headYaw, r.headYaw * 0.15, "YXZ"));
             const paint = paintOf(d.paint), color = paint?.color ?? PALETTE[d.seat % 8]!, glow = d.id === glowing ? 1 : d.holder ? 0.75 : 0;

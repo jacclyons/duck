@@ -14,6 +14,10 @@ export class PlayerInput {
     yaw = 0;
     pitch = 0;
     third = false;
+    /** In a car, where the match doesn't need the look, and which has a camera setting of its own. */
+    seated = false;
+    private other = true;
+    private turnedAt = 0;
     /** From the settings: 1 is the normal speed. */
     sensitivity = 1;
     /** Nothing but the aim is sent while a menu is open. */
@@ -29,6 +33,7 @@ export class PlayerInput {
     private readonly held = new Set<string>();
     private grab = false;
     private drop = false;
+    private use = false;
     private wheel = 0;
     private emote = 0;
     private wheelRest = 0;
@@ -77,14 +82,25 @@ export class PlayerInput {
     press(code: string) {
         this.held.add(code);
         if (code === "KeyE") this.grab = true;
+        if (code === "KeyF") this.use = true;
         if (code === "KeyP") this.third = !this.third;
         if (/^Digit[1-5]$/.test(code)) this.emote = Number(code.slice(5));
     }
     lift(code: string) { this.held.delete(code); }
+    /** Getting into a car shows it from behind, and getting out goes back to the view from before. */
+    seat(on: boolean) {
+        if (on === this.seated) return;
+        this.seated = on;
+        [this.third, this.other] = [this.other, this.third];
+        this.turnedAt = 0;
+    }
+    /** For how many seconds the view hasn't been turned. */
+    get idle(): number { return (performance.now() - this.turnedAt) / 1000; }
     letGo() { this.drop = true; }
     push(notches: number) { this.wheel += notches; }
     /** Turns the view by so many pixels of a mouse. */
     turn(x: number, y: number) {
+        this.turnedAt = performance.now();
         this.yaw -= x * SENSITIVITY * this.sensitivity;
         this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch - y * SENSITIVITY * this.sensitivity));
     }
@@ -128,14 +144,15 @@ export class PlayerInput {
         c.reset = k("KeyR");
         c.grab = this.grab;
         c.drop = this.drop;
+        c.use = this.use;
         c.wheel = this.wheel;
         c.emote = this.emote;
         // A throw, a grab or a turn of the keys goes out with the exact look of its moment
-        const slot = Math.floor(this.tick() / (this.shared ? LOOK_TICKS : 1)), buttons = [c.move.x, c.move.y, c.sprint, c.jump, c.fire, c.reset, c.grab, c.drop, c.wheel, c.emote, c.third].join();
-        if (slot !== this.lookSlot || buttons !== this.buttons) { c.yaw = this.yaw; c.pitch = this.pitch; }
+        const slot = Math.floor(this.tick() / (this.shared ? LOOK_TICKS : 1)), buttons = [c.move.x, c.move.y, c.sprint, c.jump, c.fire, c.reset, c.grab, c.drop, c.use, c.wheel, c.emote, c.third].join();
+        if (!this.seated && (slot !== this.lookSlot || buttons !== this.buttons)) { c.yaw = this.yaw; c.pitch = this.pitch; }
         this.lookSlot = slot;
         this.buttons = buttons;
-        this.grab = this.drop = false;
+        this.grab = this.drop = this.use = false;
         this.wheel = this.emote = 0;
         return c;
     }
