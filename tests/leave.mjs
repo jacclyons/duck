@@ -1,5 +1,5 @@
 // A player who holds another and then disappears: closing the tab, and a browser that just dies.
-import { launch, open, serve, wait } from "./lib.mjs";
+import { launch, open, serve, STAND, wait } from "./lib.mjs";
 
 const errors = [], results = [];
 const check = (name, ok, got) => results.push(`${ok ? "ok  " : "FAIL"} ${name}: ${JSON.stringify(got)}`);
@@ -17,7 +17,7 @@ async function run(name, goodbye) {
         await guest.evaluate((i) => { const d = window.ducks().find((x) => x.id === i); window.face(...d.at); }, id); await wait(150);
         await guest.keyboard.press("KeyE"); await wait(700);
         const held = await host.evaluate(() => window.mine());
-        check(`${name}: held 2 m up`, held.state === 2 && Math.abs(held.at[1] - 3.2) < 0.3, held.at);
+        check(`${name}: held 2 m up`, held.state === 2 && Math.abs(held.at[1] - STAND - 2) < 0.3, held.at);
         const t = Date.now();
         await goodbye(guest, browsers[1]);
         const free = await host.waitForFunction(() => window.mine().holder === 0 && window.mine().state === 0, null, { timeout: 20000 }).then(() => true, () => false);

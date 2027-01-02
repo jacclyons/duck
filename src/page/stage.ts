@@ -58,7 +58,8 @@ export class Stage {
     private readonly haze = new THREE.Fog("#c9ecfb", 260, 1300);
     private readonly fill = new THREE.HemisphereLight("#b9dcff", "#d3dbd6", 0.78);
     private readonly water: Underwater;
-    private under = false;
+    /** The camera is under water. */
+    under = false;
     quality: Quality = "medium";
     private reach = 85;
 

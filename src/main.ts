@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Session } from "@purrnet/cheetah";
 import { Simulation } from "@purrnet/three";
 import { game, RulesStatics } from "./game/game.js";
+import { Aircraft } from "./match/aircraft.js";
 import { Duck } from "./match/duck.js";
 import { DeckE } from "./match/entities.js";
 import { Kind } from "./match/kinds.js";
@@ -10,13 +11,14 @@ import { Ground, Land, MapId } from "./match/land.js";
 import { Prop } from "./match/prop.js";
 import { Rules } from "./match/rules.js";
 import { Section } from "./match/section.js";
-import { AIR_JUMP_TICKS, CHARGE_TICKS, HELD, RAGDOLL, RESET_TICKS, WALKING } from "./match/tuning.js";
+import { AIR_JUMP_TICKS, CHARGE_TICKS, DUCK_HEIGHT, HELD, RAGDOLL, RESET_TICKS, WALKING } from "./match/tuning.js";
 import { bedAt, shown } from "./page/art/land.js";
 import { Audio } from "./page/audio.js";
 import { CityView } from "./page/city.js";
 import { DuckView, loadDuck } from "./page/ducks.js";
 import { Effects } from "./page/effects.js";
 import { Feel, rayTo } from "./page/feel.js";
+import { Fleet } from "./page/fleet.js";
 import { Life } from "./page/life.js";
 import { PlayerInput } from "./page/input.js";
 import { Patches } from "./page/post.js";
@@ -50,7 +52,7 @@ loaded(0.75); await breathe();
 const input = new PlayerInput(canvas), audio = new Audio(), feel = new Feel(), touch = new TouchControls(input, () => audio.start());
 const all = (): readonly Duck[] => sim.entities(Duck), mine = () => all().find((d) => d.isOwner && !d.npc);
 const nameOf = (d: Duck): string => (d.npc ? NAMES[d.id % NAMES.length]! : d.tag);
-const city = new CityView(actors, stage.mats), ducks = new DuckView(actors, duckShape, stage.atlas.map, stage.atlas.bump), props = new PropView(actors, duckShape, stage.atlas.map, stage.atlas.bump, stage.wind), life = new Life(scene, stage.mats.facade), patches = new Patches(scene), DOWN = new THREE.Vector3(0, -1, 0);
+const city = new CityView(actors, stage.mats), ducks = new DuckView(actors, duckShape, stage.atlas.map, stage.atlas.bump), props = new PropView(actors, duckShape, stage.atlas.map, stage.atlas.bump, stage.wind), life = new Life(scene, stage.mats.facade), fleet = new Fleet(actors), patches = new Patches(scene), DOWN = new THREE.Vector3(0, -1, 0);
 
 // The menu, and rooms
 let room = "", lastRoom = "", leaving = false, crowd = 0, askedAt = -1000;
@@ -66,7 +68,7 @@ function mapReady(): boolean {
     const lands = sim.entities(Land), now = lands[0]?.map; if (now === undefined) return false;
     if (now !== wanted() && own) { if (performance.now() - askedAt > 250 && mine()) { askedAt = performance.now(); Rules.choose(wanted()); } return false; }
     if (now !== shown.map) {
-        const planks = sim.entities(DeckE).map(({ deck: d, box }) => ({ at: new THREE.Vector3(d.position.x, d.position.y, d.position.z), turn: new THREE.Quaternion(d.rotation.x, d.rotation.y, d.rotation.z, d.rotation.w), wide: box.size.x, long: box.size.z }));
+        const planks = sim.entities(DeckE).map(({ deck: d }) => ({ at: new THREE.Vector3(d.position.x, d.position.y, d.position.z), turn: new THREE.Quaternion(d.rotation.x, d.rotation.y, d.rotation.z, d.rotation.w), wide: d.wide, long: d.long }));
         stage.show(now, lands.filter((l) => l.look !== Ground.Hidden).map((l) => ({ x: l.position.x, z: l.position.z, top: l.top, high: l.high, foot: l.foot, low: l.low })), planks);
         city.clear(); life.show(now); canvas.dataset.map = String(now);
     }
@@ -130,8 +132,8 @@ const VIEWS: Record<number, readonly [number, number, number]> = { [MapId.City]:
 const times: number[] = [], frames: number[] = [], free = { on: false, blind: false, at: new THREE.Vector3(), to: new THREE.Vector3() };
 const look = new THREE.Vector3(), spot = new THREE.Vector3(), way = new THREE.Vector3(), start = performance.now();
 let last = start, statsAt = 0, paceAt = 0, playedAt = 0;
-const sizeOf = (d: Duck): number => { const h = d.hold; if (h instanceof Prop) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; if (h instanceof Section) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; return 1.35; };
-const loose = (): Loose[] => { const l: Loose[] = []; for (const p of sim.entities(Prop)) if (p.moving) l.push({ x: p.position.x, y: p.position.y, z: p.position.z, r: 1 }); for (const d of all()) if (d.state !== WALKING) l.push({ x: d.position.x, y: d.position.y, z: d.position.z, r: 1.3 }); return l; };
+const sizeOf = (d: Duck): number => { const h = d.hold; if (h instanceof Prop) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; if (h instanceof Section) return Math.hypot(h.size.x, h.size.y, h.size.z) / 2; return DUCK_HEIGHT * 0.56; };
+const loose = (): Loose[] => { const l: Loose[] = []; for (const p of sim.entities(Prop)) if (p.moving) l.push({ x: p.position.x, y: p.position.y, z: p.position.z, r: 1 }); for (const d of all()) if (d.state !== WALKING) l.push({ x: d.position.x, y: d.position.y, z: d.position.z, r: 1 }); return l; };
 function hints(me: Duck) {
     const hold = me.hold !== null, aim = me.aim, key = (k: string) => (input.touch ? "" : k);
     ui.aim(aim !== null); ui.charge(hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, !hold);
@@ -163,17 +165,18 @@ function frame() {
     const first = playing && !third && !free.on, aim = playing ? (me?.aim ?? null) : null;
     ducks.show(list, dt, t, sim.travel.last, aim instanceof Duck ? aim.id : 0, me && first ? me.id : 0, feel.holdDuck);
     patches.begin();
-    for (const d of list) { const p = d.position, under = d.grounded ? 1.2 : Math.min(rayTo(city.solids, spot.set(p.x, p.y, p.z), DOWN, 40), Math.max(1.2, p.y - bedAt(p.x, p.z))); patches.add(p.x, p.y - under, p.z, under - 1.2); }
+    for (const d of list) { const p = d.position, feet = DUCK_HEIGHT / 2, under = d.grounded ? feet : Math.min(rayTo(city.solids, spot.set(p.x, p.y, p.z), DOWN, 40), Math.max(feet, p.y - bedAt(p.x, p.z))); patches.add(p.x, p.y - under, p.z, under - feet); }
     patches.end();
     props.show(sim.entities(Prop), camera, aim instanceof Prop ? aim : null, t, feel.holdProp, (id) => { const h = list.find((d) => d.id === id); return h ? Math.min(1, h.charge / CHARGE_TICKS) : 0; });
+    fleet.show(sim.entities(Aircraft), sim.travel.last, dt, effects, Math.min(1, effects.budget + 0.25));
     effects.ribbons.begin(t);
     effects.tele.show(list, sizeOf, (d, out) => { const h = d.hold!; out.set(h.position.x, h.position.y, h.position.z); }, (d, out) => { if (d === me && first) { out.set(0.34, -0.42, -0.9).applyQuaternion(camera.quaternion).add(camera.position); } else ducks.headOf(d.id, out); }, loose, camera.position, dt, t);
     effects.ribbons.end();
     effects.tick(dt, t, camera.position, list, city);
-    audio.listen(camera);
+    audio.listen(camera); audio.muffle(stage.under, dt);
     if (playing && me) {
         hints(me); ui.setRoom(room || sim.status.room, list.reduce((n, d) => n + (d.npc ? 0 : 1), 0)); audio.charge(input.enabled ? Math.max(me.hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, 0) || -1 : -1);
-        ui.frame(camera, list.filter((d) => d !== me).map((d) => { spot.set(d.position.x, d.position.y + 1.62, d.position.z); way.copy(spot).sub(camera.position); const far = way.length(); way.divideScalar(far); return { id: d.id, text: nameOf(d), player: !d.npc, at: spot.clone(), seen: far < (d.npc ? 42 : 150) && rayTo(city.solids, camera.position, way, far) >= far - 0.01, d: far }; }));
+        ui.frame(camera, list.filter((d) => d !== me).map((d) => { spot.set(d.position.x, d.position.y + DUCK_HEIGHT / 2 + 0.4, d.position.z); way.copy(spot).sub(camera.position); const far = way.length(); way.divideScalar(far); return { id: d.id, text: nameOf(d), player: !d.npc, at: spot.clone(), seen: far < (d.npc ? 42 : 150) && rayTo(city.solids, camera.position, way, far) >= far - 0.01, d: far }; }));
     }
     renderer.info.reset();
     if (!free.blind) stage.render();

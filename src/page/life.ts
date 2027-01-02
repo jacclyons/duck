@@ -6,11 +6,9 @@ import { POND } from "./art/ground.js";
 import { shoresOf } from "./art/land.js";
 import { makeWater } from "./art/sky.js";
 
-/** What moves without the match knowing: the city's fountain, the blimp, balloons, fish, seeds, bubbles and snow. And the city's footbridge, which doesn't. */
+/** What moves without the match knowing: the city's fountain, fish, seeds, bubbles and snow. And the city's footbridge, which doesn't. */
 export class Life {
     private readonly time = { value: 0 };
-    private readonly blimp = new THREE.Group();
-    private readonly balloons: { mesh: THREE.Mesh; x: number; y: number; z: number; p: number }[] = [];
     private readonly pool: ReturnType<typeof makeWater>;
     private readonly eye = { value: new THREE.Vector3() };
     /** What only the first map has, what only the snowy one has, and what flies on the others. */
@@ -52,25 +50,6 @@ export class Life {
         const jets = new THREE.InstancedMesh(dg, dm, drops), id = new THREE.Matrix4(); for (let i = 0; i < drops; i++) jets.setMatrixAt(i, id);
         jets.frustumCulled = false; this.city.add(jets);
 
-        // The blimp
-        const shiny = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.1 });
-        const b = new Kit(); b.use(Tile.Plain);
-        b.color("#ffffff").at(0, 0, 0, (q) => q.lathe([[0, -11], [1.5, -10.2], [3, -7.6], [3.9, -3.5], [4.1, 0.5], [3.7, 5], [2.5, 9], [1.1, 11.2], [0, 11.8]], 28), Math.PI / 2);
-        b.color("#ffbe00").at(0, 0, 0, (q) => q.torus(4.03, 0.2, 40, 6), 0, 0, 0);
-        b.color("#28a8f0"); for (let i = 0; i < 4; i++) b.push(0, 0, 9.6, 0, 0, i * 1.5708).at(0, 2.5, 0, (q) => q.soft(0.24, 3.6, 2.8, 0.1)).pop();
-        b.color("#ff8a1f").at(0, -4.5, -0.6, (q) => q.soft(1.7, 1.2, 4.2, 0.4)); b.color("#2c5c7c").at(0, -4.35, -0.6, (q) => q.soft(1.76, 0.5, 3.6, 0.1));
-        this.blimp.add(new THREE.Mesh(b.geometry(), shiny)); scene.add(this.blimp);
-
-        // Hot-air balloons
-        const r = random(77), hues = [["#ff5fa2", "#ffffff"], ["#28a8f0", "#ffbe00"], ["#8cd600", "#ffffff"], ["#ff8a1f", "#fff0b8"]] as const;
-        hues.forEach((h, n) => {
-            const g = new Kit(); g.use(Tile.Plain);
-            for (let i = 0; i < 12; i++) g.push(0, 0, 0, 0, (i / 12) * Math.PI * 2).color(h[i % 2]!).lathe([[0.9, -6.4], [2.5, -4], [4.3, -0.6], [4.5, 1.6], [3.6, 4], [1.8, 5.4], [0, 5.8]], 4, Math.PI / 6).pop();
-            g.color("#c98d4e").at(0, -9, 0, (q) => q.soft(1.5, 1.2, 1.5, 0.2)); for (const x of [-0.6, 0.6]) for (const z of [-0.6, 0.6]) g.color("#ffffff").bar([x, -8.5, z], [x * 1.3, -6.3, z * 1.3], 0.04, 4);
-            const a = 0.7 + n * 1.62, d = 190 + r() * 90, mesh = new THREE.Mesh(g.geometry(), shiny); this.air.add(mesh);
-            this.balloons.push({ mesh, x: Math.sin(a) * d, y: 62 + n * 15, z: Math.cos(a) * d, p: r() * 6 });
-        });
-
         // Fish that circle in the shallows
         const fg = new Kit(); fg.use(Tile.Plain).color("#ffffff", 1).at(0, 0, 0, (q) => q.ball(0.34, 9, 7)); const fish = fg.at(0, 0, 0.4, (q) => q.soft(0.05, 0.34, 0.3, 0.02)).geometry();
         fish.scale(0.55, 0.75, 1.5); const n = 70, info = new Float32Array(n * 4), hue = new Float32Array(n * 3);
@@ -89,7 +68,7 @@ export class Life {
         const school = new THREE.InstancedMesh(fish, fm, n); for (let i = 0; i < n; i++) school.setMatrixAt(i, id); school.frustumCulled = false; scene.add(school);
 
         // Seeds and soap bubbles that drift around the camera
-        const m = 260, pg = new THREE.PlaneGeometry(1, 1), seed = new Float32Array(m * 4); for (let i = 0; i < m; i++) seed.set([r(), r(), r(), i < 190 ? 0 : 1], i * 4);
+        const r = random(77), m = 260, pg = new THREE.PlaneGeometry(1, 1), seed = new Float32Array(m * 4); for (let i = 0; i < m; i++) seed.set([r(), r(), r(), i < 190 ? 0 : 1], i * 4);
         pg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seed, 4));
         const pm = new THREE.ShaderMaterial({
             uniforms: { uTime: this.time, uEye: this.eye }, transparent: true, depthWrite: false,
@@ -132,7 +111,5 @@ export class Life {
     }
     tick(t: number, eye: THREE.Vector3) {
         this.time.value = t; this.eye.value.copy(eye); this.pool.tick(t);
-        const a = t * 0.022 + 1.2; this.blimp.position.set(Math.sin(a) * 150, 104 + Math.sin(t * 0.3) * 2, Math.cos(a) * 150); this.blimp.rotation.set(Math.sin(t * 0.25) * 0.03, a - Math.PI / 2, Math.sin(t * 0.4) * 0.03);
-        for (const b of this.balloons) { b.mesh.position.set(b.x + Math.sin(t * 0.05 + b.p) * 14, b.y + Math.sin(t * 0.2 + b.p) * 4, b.z + Math.cos(t * 0.04 + b.p) * 14); b.mesh.rotation.y = t * 0.05 + b.p; }
     }
 }

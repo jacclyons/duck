@@ -1,5 +1,5 @@
 // Every map: choosing one, walking over its slopes and bridges, damage high up, ice, and a friend who joins. Name parts to run only those: switch, peak, keys, friend.
-import { launch, open, serve, wait } from "./lib.mjs";
+import { launch, open, serve, STAND, wait } from "./lib.mjs";
 const parts = process.argv.slice(2).length ? process.argv.slice(2) : ["switch", "peak", "keys", "friend"];
 const errors = [], results = [], server = await serve(4170 + ["switch", "peak", "keys", "friend"].indexOf(parts[0])), browser = await launch();
 const check = (n, ok, v) => results.push(`${ok ? "ok  " : "FAIL"} ${n}: ${JSON.stringify(v)}`), one = (n) => +n.toFixed(1);
@@ -27,7 +27,9 @@ const PART = {
         const m = await p.evaluate(() => ({ ...window.mine(), extras: window.counts().extras })); check("a switch while holding something is clean", !m.hold && m.state === 0 && m.extras === 0, { hold: m.hold, state: m.state, extras: m.extras });
     },
     async peak() {
-        const p = await page(2); let w = await walk(p, [0, 1.25, 66], [[0, 20], [0, -20]]); check("walks up the mountain", w.at(-1)[1] > 22 && near(w.at(-1), [0, -20]), { end: w.at(-1).map(one) });
+        const p = await page(2); let w = await walk(p, [0, 1.25, 66], [[0, 20], [0, -20]]); check("walks up the mountain", w.at(-1)[1] > STAND + 20.8 && near(w.at(-1), [0, -20]), { end: w.at(-1).map(one) });
+        await p.evaluate(() => window.warp(0, 1.25, 60)); await wait(400); await p.evaluate(() => { window.input.yaw = 0; }); await p.keyboard.down("KeyW"); await p.waitForFunction(() => window.mine().at[1] > 4, null, { timeout: 5000 });
+        const feet = (await p.evaluate(() => window.mine())).grounded; await p.keyboard.down("Space"); let rose = 0; for (const end = Date.now() + 250; Date.now() < end; await wait(10)) rose = Math.max(rose, (await p.evaluate(() => window.mine())).pre[1]); await p.keyboard.up("Space"); await p.keyboard.up("KeyW"); check("jumps while walking uphill", feet && rose > 8, { feet, rose: one(rose) });
         w = await walk(p, [20, 20.6, -24], [[62, -20], [96, -20]]); check("walks down its side, between the cabins", w.at(-1)[1] < 1.6 && near(w.at(-1), [96, -20]), { end: w.at(-1).map(one) });
         // The same walk, then no keys: on the ice it glides on, and on snow it stops
         const slide = async (x, z) => { await walk(p, [x, 1.25, z], [[x, z - 12]], ["KeyW"], 4000); const a = (await p.evaluate(() => window.mine())).at; await wait(1000); const b = (await p.evaluate(() => window.mine())).at; return Math.hypot(a[0] - b[0], a[2] - b[2]); };
@@ -37,8 +39,8 @@ const PART = {
         // A snowball from beside the lake, thrown at a shop
         const balls = () => p.evaluate(() => window.props().filter((q) => q.kind === 58 && !q.fading).length), ball = (await p.evaluate(() => window.props())).filter((q) => q.kind === 58 && q.at[2] > 140)[0], n0 = await balls();
         await p.evaluate(([x, y, z]) => { window.warp(x, 1.25, z + 6); window.face(x, y, z); }, ball.at); await wait(500); await p.evaluate((a) => window.face(...a), ball.at); await wait(200); await p.keyboard.press("KeyE"); await wait(700); const held = (await p.evaluate(() => window.mine())).hold;
-        const shop = (await p.evaluate(() => window.buildings())).filter((b) => b.at[1] < 1 && b.at[2] > 100).sort((a, b) => Math.hypot(a.at[0] - ball.at[0], a.at[2] - 150) - Math.hypot(b.at[0] - ball.at[0], b.at[2] - 150))[0]; await p.evaluate((a) => window.face(a[0], 5, a[2]), shop.at); await wait(500); await p.mouse.down(); await wait(1200); await p.mouse.up(); await wait(1800); const n1 = await balls();
-        check("a snowball bursts on a wall", held && n1 === n0 - 1, { held, before: n0, after: n1 });
+        const shop = (await p.evaluate(() => window.buildings())).filter((b) => b.at[1] < 1 && b.at[2] > 100).sort((a, b) => Math.hypot(a.at[0] - ball.at[0], a.at[2] - 150) - Math.hypot(b.at[0] - ball.at[0], b.at[2] - 150))[0]; await p.evaluate((a) => window.face(a[0], 5, a[2]), shop.at); await wait(500); await p.mouse.down(); await wait(1200); await p.mouse.up(); await wait(1800);
+        const left = (await p.evaluate(() => window.props())).some((q) => q.kind === 58 && !q.fading && q.home.join() === ball.home.join()); check("a snowball bursts on a wall", held && !left, { held, left });
         await p.keyboard.down("KeyR"); await wait(3200); await p.keyboard.up("KeyR"); await wait(600); const fixed = await p.evaluate(() => ({ broken: window.buildings().filter((b) => b.broken.length).length, extras: window.counts().extras, me: window.mine().at[2] })); check("holding R repairs this map too", fixed.broken === 0 && fixed.extras === 0 && Math.abs(fixed.me - 134) < 2 && (await balls()) === n0, { ...fixed, snowballs: await balls() });
         const npcs = (await p.evaluate(() => window.ducks())).filter((d) => d.npc); check("its ducks are on land", npcs.length === 20 && npcs.every((d) => !d.swimming && d.at[1] > 0), { lowest: one(Math.min(...npcs.map((d) => d.at[1]))), n: npcs.length });
     },
@@ -49,7 +51,7 @@ const PART = {
         };
         const all = []; for (const [a, b] of [[0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [2, 3], [5, 4]]) all.push(await over(a, b)); check("walks over all seven bridges", all.every((q) => q.ok && q.top > 3), all);
         // From the middle of a channel to the sand
-        await p.evaluate(() => { window.warp(20, 2, 70); }); await wait(900); const wet = (await p.evaluate(() => window.mine())).swimming, out = await walk(p, [20, 2, 70], [[10, 42]], ["KeyW"], 15000); check("swims from a channel to the beach", wet && !out.at(-1)[3] && out.at(-1)[1] > 0.9, { wet, end: out.at(-1).map(one) });
+        await p.evaluate(() => { window.warp(20, 2, 70); }); await wait(900); const wet = (await p.evaluate(() => window.mine())).swimming, out = await walk(p, [20, 2, 70], [[10, 42]], ["KeyW"], 15000); check("swims from a channel to the beach", wet && !out.at(-1)[3] && out.at(-1)[1] > STAND - 0.3, { wet, end: out.at(-1).map(one) });
         await wait(6000); const npcs = (await p.evaluate(() => window.ducks())).filter((d) => d.npc), swim = npcs.filter((d) => d.swimming).length; check("its ducks stay on their islands", swim <= 1, { swimming: swim });
     },
     async friend() {

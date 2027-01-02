@@ -48,6 +48,14 @@ try {
             const clicks = (await heard(page, "oxygen-message-contact-in")).length; await page.click("text=Settings"); await wait(500);
             const click = (await heard(page, "oxygen-message-contact-in")).slice(clicks); check("a click dings once", click.length === 1, click.map((q) => Math.round(q.t - click[0].t)));
         }),
+        part("blimp", async (browser) => {
+            const page = await play(browser, "blimp"), quiet = (await heard(page)).length;
+            await page.evaluate(() => { const c = window.crafts()[0]; window.warp(c.at[0], c.at[1] + 1, c.at[2] + 16); setTimeout(() => window.toss(0, 6, -50), 60); });
+            await page.waitForFunction(() => window.crafts()[0].litAt > 0, null, { timeout: 5000 }); await wait(400);
+            const lit = (await heard(page)).slice(quiet); check("the blimp catches fire with one sound", lit.filter((h) => h.name.startsWith("ignite")).length === 1 && !lit.some((h) => h.name.startsWith("boom")), tally(lit));
+            await page.waitForFunction(() => window.crafts()[0].gone, null, { timeout: 12000 }); await wait(800); const end = tally((await heard(page)).slice(quiet)), n = (k) => end[Object.keys(end).find((x) => x.startsWith(k))] ?? 0;
+            check("and blows up with a boom and a crunch", n("boom") === 1 && n("blast") === 1, end); check("without clipping", (await page.evaluate(() => window.loud.after)) <= 1, await page.evaluate(() => window.loud));
+        }),
         part("charge and jump", async (browser) => {
             const page = await play(browser, "charge and jump");
             await key(page, "Space", 60); await wait(900);
@@ -71,6 +79,17 @@ try {
             await key(page, "KeyR", 4500); await wait(500);
             const told = (await heard(page, "oxygen-")).map((h) => h.name); check("knocking out, being knocked out, and a new city", told.join() === "oxygen-outcome-success,oxygen-dialog-error-critical,oxygen-trash-empty", told);
             const splashes = await heard(page, "splash"); check("a splash for each fall into the sea", splashes.length === 6 && splashes.every((h) => h.from > 0.1), splashes.map((h) => `${h.name} ${round(h.rate)} from ${round(h.from)}`));
+            // What comes out of the music's filter: how much treble (2 to 8 kHz) and how much bass (60 to 400 Hz), in decibels
+            await page.evaluate(() => { const a = window.effects.audio, m = (window.meter = new AnalyserNode(a.ctx, { fftSize: 4096, smoothingTimeConstant: 0 })); a.water.connect(m); a.playMusic(true); });
+            const tone = (ms) => page.evaluate(async (ms) => {
+                const m = window.meter, bins = new Float32Array(m.frequencyBinCount), hz = m.context.sampleRate / m.fftSize, sum = [0, 0]; let n = 0;
+                for (const end = performance.now() + ms; performance.now() < end; n++) { m.getFloatFrequencyData(bins); [[2000, 8000], [60, 400]].forEach(([a, b], i) => { for (let k = Math.ceil(a / hz); k * hz < b; k++) sum[i] += 10 ** (bins[k] / 10); }); await new Promise((r) => setTimeout(r, 40)); }
+                return sum.map((s) => Math.round(10 * Math.log10(s / n)));
+            }, ms), speed = () => page.evaluate(async () => { const t = window.effects.audio.tune, a = t.currentTime, b = performance.now(); await new Promise((r) => setTimeout(r, 2000)); return +((t.currentTime - a) / (performance.now() - b) * 1000).toFixed(2); });
+            await wait(1000); const dry = await tone(2500), full = await speed(); await page.evaluate(() => window.warp(240, -11, 0)); await wait(800); const [wet, slow] = await Promise.all([tone(2500), speed()]), deep = await page.evaluate(() => window.stage.under);
+            await page.evaluate(() => window.warp(0, 1.25, 18)); await wait(900); const [again, back] = await Promise.all([tone(2500), speed()]);
+            check("the music is muffled under water, and clear again above it", deep && dry[0] - wet[0] > 12 && dry[1] - wet[1] < 8 && Math.abs(again[0] - dry[0]) < 8, { treble: [dry[0], wet[0], again[0]], bass: [dry[1], wet[1], again[1]] });
+            check("and it plays slower there", Math.abs(full - 1) < 0.04 && Math.abs(slow - 0.85) < 0.04 && Math.abs(back - 1) < 0.04, [full, slow, back]);
         }),
         part("room", async (browser) => {
             const other = await launch();
@@ -104,7 +123,8 @@ try {
             check("both impacts play", hits.some((h) => h.name === "impact-1") && hits.some((h) => h.name === "impact-2"), tally(hits));
             check("no two impacts share a pitch", new Set(hits.map((h) => h.rate)).size === hits.length, hits.slice(0, 12).map((h) => round(h.rate)));
             check("impacts skip the quiet start", hits.every((h) => h.from > 0.05), [...new Set(hits.map((h) => `${h.name} from ${h.from.toFixed(3)}`))]);
-            check("impacts don't pile up", busy > 0 && busy <= 20, { inOneSecond: busy });
+            // 14 to 22 in nine runs, and 186 when they weren't kept apart
+            check("impacts don't pile up", busy > 0 && busy <= 26, { inOneSecond: busy });
             const glass = all.filter((h) => h.name?.startsWith("glass")); check("glass breaks with the walls", glass.length > 0, tally(glass));
             check("the building comes down", falls.length > 0, falls.map((h) => round(h.rate)));
             check("the mix doesn't clip", loud.after > 0.05 && loud.after < 1, { before: round(loud.before), after: round(loud.after) });

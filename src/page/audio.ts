@@ -28,6 +28,9 @@ export const MANIFEST = {
     land: { volume: 0.5, copies: 3, files: { "land-1": 1, "land-2": 1 } },              // a hard landing
     glass: { volume: 0.5, copies: 4, files: { "glass-1": 1, "glass-2": 1.3, "glass-3": 1 }, pitch: [0.88, 1.14] }, // glass cracks, or falls after a break
     splash: { volume: 0.5, copies: 3, files: { "splash-1": 1, "splash-2": 0.7 }, pitch: [0.9, 1.12], prompt: true, gap: 0.1 }, // something or somebody falls into the sea
+    ignite: { volume: 1.6, copies: 3, prompt: true },     // the blimp or a balloon catches fire
+    boom: { volume: 1.1, copies: 3 },        // and blows up: the deep part,
+    blast: { volume: 0.5, copies: 3 },       // and the sharp one
     drop: { volume: 0.25, copies: 2 },       // letting go
     // KDE's Oxygen system sounds from 2008, all but the first at their own pitch. They are open source: see src/sfx/CREDITS.md
     menu: { volume: 2.5, copies: 2, files: { "oxygen-message-contact-in": 1 }, pitch: [0.75, 1.35], gap: 0.1 }, // the pointer reaches a button in a menu, or clicks it
@@ -44,6 +47,10 @@ export type Sound = keyof typeof MANIFEST;
 
 /** A sound is at full volume up to NEAR meters away, and then fades at this rate. */
 const NEAR = 9, FADE = 1.1;
+/** Under water only the music below this many hertz comes through. Any lower, and a phone's speaker would play almost nothing of it. */
+const MUFFLED = 500;
+/** How fast it plays there. It sinks in pitch with the speed, as a tape does. */
+const SLOWED = 0.85;
 /** One file of a sound, ready to play. */
 interface Take { buffer: AudioBuffer; volume: number; from: number }
 /** The second where a file first reaches a tenth of its peak, less a moment for the attack. */
@@ -56,13 +63,13 @@ function loudFrom(b: AudioBuffer): number {
 
 export class Audio {
     private ctx: AudioContext | null = null;
-    private effects!: GainNode; private music!: GainNode;
+    private effects!: GainNode; private music!: GainNode; private water!: BiquadFilterNode;
     private readonly takes = new Map<Sound, Take[]>();
     private readonly playing = new Map<Sound, { source: AudioBufferSourceNode; gain: GainNode }[]>();
     private readonly pitches = new Map<Sound, number>();
     private readonly latest = new Map<Sound, { at: number; loud: number }>();
     private readonly ear = { x: 0, y: 0, z: 0 };
-    private tune: HTMLAudioElement | null = null; private wantMusic = false;
+    private tune: HTMLAudioElement | null = null; private wantMusic = false; private under = false; private pace = 1;
     private loop: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
     effectsVolume = 0.7; musicVolume = 0.35;
 
@@ -72,7 +79,8 @@ export class Audio {
         const c = (this.ctx = new AudioContext());
         this.effects = c.createGain(); this.music = c.createGain();
         const limit = c.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.connect(c.destination);
-        this.effects.connect(limit); this.music.connect(limit); this.volumes(this.effectsVolume, this.musicVolume);
+        this.water = new BiquadFilterNode(c, { type: "lowpass", frequency: this.under ? MUFFLED : c.sampleRate / 2 });
+        this.effects.connect(limit); this.music.connect(this.water).connect(limit); this.volumes(this.effectsVolume, this.musicVolume);
         for (const name of Object.keys(MANIFEST) as Sound[]) {
             const entry: Entry = MANIFEST[name], takes: Take[] = []; this.takes.set(name, takes);
             for (const [from, volume] of Object.entries(entry.files ?? { [name]: 1 })) {
@@ -81,13 +89,22 @@ export class Audio {
             }
         }
         const url = file("duckBGM");
-        if (url) { this.tune = new window.Audio(url); this.tune.loop = true; this.tune.preload = "auto"; c.createMediaElementSource(this.tune).connect(this.music); if (this.wantMusic) void this.tune.play().catch(() => {}); }
+        if (url) { this.tune = new window.Audio(url); this.tune.loop = true; this.tune.preservesPitch = false; this.tune.preload = "auto"; c.createMediaElementSource(this.tune).connect(this.music); if (this.wantMusic) void this.tune.play().catch(() => {}); }
     }
     volumes(effects: number, music: number) {
         this.effectsVolume = effects; this.musicVolume = music;
         if (this.ctx) { this.effects.gain.setTargetAtTime(effects * effects * 1.4, this.ctx.currentTime, 0.03); this.music.gain.setTargetAtTime(music * music * 1.4, this.ctx.currentTime, 0.03); }
     }
     playMusic(on: boolean) { this.wantMusic = on; if (!this.tune) return; if (on) void this.tune.play().catch(() => {}); else this.tune.pause(); }
+
+    /** The music sounds dull and slow while the camera is under water. Call it each frame, because the speed glides there. */
+    muffle(on: boolean, dt: number) {
+        this.pace += Math.max(-dt * 0.3, Math.min(dt * 0.3, (on ? SLOWED : 1) - this.pace));
+        const pace = Math.round(this.pace * 100) / 100; if (this.tune && this.tune.playbackRate !== pace) this.tune.playbackRate = pace;
+        if (on === this.under) return;
+        // Half the sample rate lets all of it through
+        this.under = on; if (this.ctx) this.water.frequency.setTargetAtTime(on ? MUFFLED : this.ctx.sampleRate / 2, this.ctx.currentTime, 0.08);
+    }
 
     /** A new pitch for a sound, at least a quarter of its range away from the last one, so two in a row never sound the same. */
     private pitch(name: Sound, [low, high]: [number, number] = [0.94, 1.06]): number {

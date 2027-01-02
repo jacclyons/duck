@@ -1,4 +1,5 @@
 import { Match, on, Physics3D, Quat, simulate, Vec3, View, type f32, type i32 } from "@purrnet/cheetah";
+import { Aircraft } from "./aircraft.js";
 import { Building, Chunk } from "./building.js";
 import { hooks } from "./hooks.js";
 import { Prop } from "./prop.js";
@@ -58,7 +59,7 @@ export class Section extends Thing {
             this.crumble(body.position, body.rotation, speed);
             return;
         }
-        if (other instanceof Thing) return;
+        if (other instanceof Thing || other instanceof Aircraft) return;
         if (age > 6 && speed > 6) this.crumble(body.position, body.rotation, speed);
     }
 

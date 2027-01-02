@@ -5,7 +5,7 @@ import { bedAt } from "./art/land.js";
 import { SUN } from "./art/sky.js";
 
 /** What a puff looks like. */
-export const enum Look { Dust, Spark, Drop, Star, Bubble }
+export const enum Look { Dust, Spark, Drop, Star, Bubble, Fire }
 export interface Puff { at: THREE.Vector3; v: THREE.Vector3; color: THREE.Color; size: number; grow: number; life: number; drag: number; fall: number; alpha: number }
 
 /** Billboards that the graphics card moves by itself. Each is written once, when it is born. */
@@ -35,6 +35,8 @@ export class Particles {
                 ${look === Look.Dust ? `float n = noise(vUv*2.3 + vSeed*40.0)*0.65 + noise(vUv*5.1 + vSeed*90.0)*0.35; float body = 1.0 - d*d;
                     a = smoothstep(0.10, 0.52, body*(0.55 + n*0.75) - vAge*0.34); vec3 nn = normalize(vec3(vUv*0.9 + (n-0.5)*0.9, sqrt(max(0.05, body))));
                     c *= mix(vec3(0.70,0.80,0.92), vec3(1.05,1.02,0.96), smoothstep(-0.35, 0.85, dot(nn, vSun))); a *= (1.0 - smoothstep(0.45, 1.0, vAge)) * smoothstep(0.0, 0.04, vAge);` : ""}
+                ${look === Look.Fire ? `float n = noise(vUv*1.9 + vec2(vSeed*50.0, vAge*2.2))*0.6 + noise(vUv*4.4 + vec2(vSeed*80.0, vAge*4.0))*0.4, heat = 1.0 - d*1.25 + (n - 0.5)*1.5 - vAge*0.75; a = smoothstep(0.02, 0.16, heat)*(1.0 - smoothstep(0.8, 1.0, d));
+                    c *= 1.5*mix(mix(vec3(0.62,0.07,0.01), vec3(1.0,0.36,0.03), smoothstep(0.04, 0.3, heat)), vec3(1.0,0.82,0.34), smoothstep(0.34, 0.8, heat));` : ""}
                 ${look === Look.Spark ? `a = pow(max(1.0 - d, 0.0), 2.2)*2.0*(1.0 - vAge*vAge); c += pow(max(1.0-d, 0.0), 7.0)*0.9;` : ""}
                 ${look === Look.Star ? `vec2 u = abs(vUv); float s = max(0.0, 1.0 - u.x*9.0*(0.15+u.y)) * (1.0-u.y) + max(0.0, 1.0 - u.y*9.0*(0.15+u.x))*(1.0-u.x); float tw = 0.5 + 0.5*sin(vAge*40.0 + vSeed*60.0); a = s*tw*(1.0-vAge); c += s*0.4;` : ""}
                 ${look === Look.Bubble ? `a = smoothstep(0.5, 0.92, d)*(1.0 - smoothstep(0.92, 1.0, d))*0.8 + smoothstep(0.3, 0.05, length(vUv - vec2(-0.35, 0.4)))*0.95 + 0.10; a *= 1.0 - smoothstep(0.75, 1.0, vAge);` : ""}

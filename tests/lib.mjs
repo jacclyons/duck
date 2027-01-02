@@ -2,6 +2,12 @@
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
+// A suite that prints a failure also ends with an error
+const print = console.log;
+console.log = (...what) => { if (what.some((w) => typeof w === "string" && /^FAIL/m.test(w))) process.exitCode = 1; print(...what); };
+
+/** How high the middle of a duck is above what it stands on: half of DUCK_HEIGHT. */
+export const STAND = 0.9;
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function serve(port = 4173) {
     process.env.VITE_PURRNET_KEY = ""; // the rooms of a test never show in the real list

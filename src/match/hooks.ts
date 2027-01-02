@@ -17,6 +17,12 @@ export const hooks = {
     crumble(_at: Vec3, _size: Vec3, _speed: number, _style: number): void {},
     splash(_at: Vec3, _mine: boolean): void {},
     splat(_at: Vec3): void {},
+    /** The blimp or a balloon catches fire where it was hit. */
+    ignite(_at: Vec3): void {},
+    /** It blows up where it came down. Its middle is given too. */
+    crash(_at: Vec3, _from: Vec3, _blimp: boolean, _wet: boolean): void {},
+    /** Who brought it down. Confirmed only. */
+    downed(_by: number, _byName: string, _blimp: boolean): void {},
     struck(_at: Vec3, _speed: number, _mine: boolean, _npc: boolean): void {},
     /** Confirmed only. */
     bonk(_by: number, _victim: number, _byName: string, _victimName: string, _ko: boolean, _at: Vec3, _speed: number): void {},

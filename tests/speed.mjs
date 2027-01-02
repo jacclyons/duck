@@ -16,7 +16,7 @@ try {
     await page.evaluate(() => { window.takeTimes(); window.gaps.length = 0; window.log.length = 0; }); let fell = false;
     for (let i = 0; i < 9 && !fell; i++) {
         await page.evaluate(([x, z]) => window.warp(x, 1.25, z), [b.at[0], front + 10]); await wait(120); await page.evaluate(([x, z]) => { window.face(x, 3, z); }, [b.at[0], front]); await wait(60); await page.evaluate(() => window.give(11)); await wait(250); await page.evaluate((o) => { window.input.yaw += o; }, ((i % 3) - 1) * 0.42); await wait(250); await page.mouse.down(); await wait(1500); await page.mouse.up();
-        for (let n = 0; n < 8 && !fell; n++) { fell = (await page.evaluate(() => window.counts())).sections > 0; await wait(70); }
+        for (let n = 0; n < 24 && !fell; n++) { fell = (await page.evaluate(() => window.counts())).sections > 0; await wait(70); }
     }
     const r = await page.evaluate(() => ({ g: window.gaps.slice(2), t: window.takeTimes() })); console.log("throwing cars".padEnd(16), JSON.stringify(stats(r.g)), "match", JSON.stringify(stats(r.t)));
     console.log("collapse:", fell); await measure("collapse", 4000); console.log(JSON.stringify(await page.evaluate(() => window.counts())));

@@ -17,6 +17,8 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 ## The match
 
 - **Names of Cheetah's own.** Simulated code can't call plain functions, so shared sums are static methods of `Calc` and `Kinds`.
+- **Ducks are 1.8 m tall and 0.9 m wide.** The brief had them at 2.4 and 1.2 m, and Jack found them too big for the map: they were taller than the doors and the vending machines. `DUCK_HEIGHT` and `DUCK_RADIUS` set the size of players and the city's ducks alike. Speeds, jumps, weight and the distance of the camera stayed. So did the boxes that decide which duck E grabs, so grabbing is as easy as before.
+- **A duck on a slope stands on it** as long as it moves along the ground and not away from it. Going by its upward speed alone, nobody could jump while walking up Mount Waddle.
 - **Damage is two bits for each cell.** A cell is 3 m wide and deep and 3.2 m tall. Collision and drawing both follow from the bits.
 - **Breaking happens before the physics step.** Bodies over 40 m/s look ahead with `Physics3D.sweep`.
 - **Fast throws tear trees, lamps and track loose** and keep 80% of their speed. Without this, a throw stopped dead at the first lamp post.
@@ -33,9 +35,19 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **A room is always a new match** in Cheetah, and starts on the first map. The host's page picks the map again inside it, before it shows the code.
 - **The match describes its ground** in `Land` cones and `Deck` pieces, and the page draws those. The two can't drift apart. What lies on the ground, such as grass, paths and ice, is only on the page.
 - **Slopes rise 0.4 m for each meter**, which ducks can walk. Mount Waddle is three cones on top of each other, 24 m high.
+- **Each piece of a bridge goes on for a meter just under the next one** (`Land.plank`). Where two boxes only met, ducks tripped over the edge and hopped up to 18 cm.
 - **On ice, feet change a duck's speed by 1.3 times the difference each second** (`ICE_GRIP`), and a jump keeps the slide. Loose things slide because the lake has almost no friction.
 - **Snowballs fall apart** when they hit hard. They come back with everything else when somebody rebuilds the map.
 - **The menu shows the picked map itself** behind the cards. A switch takes 0.15 to 0.3 s, and the last picture stays until the new map is ready.
+
+## The blimp and the balloons
+
+- **They are in the match** (`src/match/aircraft.ts`), and only their flames, smoke and burning skin are on the page. They used to be decoration that the page moved by its own clock, so each player saw them somewhere else.
+- **They fly lower than before**: the blimp at 46 m and the balloons at 40 to 62 m. A throw reaches 113 m straight up and less farther away, so at the old 104 m and 190 to 280 m out nobody could have hit one. Every round stays at least 5 m clear of buildings and of what stands on them, which `node tests/air.mjs` checks.
+- **Anything thrown faster than 14 m/s sets one on fire**, a duck too. A duck that jumps or falls onto one doesn't, so they can be ridden: standing on one adds its speed to yours.
+- **A burning one isn't moved by the physics engine.** The match sets its speed and angle each tick, so that the fall takes 3 to 5 seconds and looks the same every time. The end of the blimp that was hit sinks first. The engine only says what it runs into.
+- **The crash breaks at most two buildings**, the one it hits and one more within 6 m. It tears trees loose, throws ducks and loose things up to 18 m around, and the throw's player gets the credit.
+- **They come back when somebody rebuilds the map**, like the buildings.
 
 ## The city
 
@@ -84,9 +96,11 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **Impacts keep 70 ms apart**, unless the new one is twice as loud to the player. A wrecked tower set off 186 a second, and each cut off the one before. Now it is at most 18.
 - **Hits skip their file's quiet start**, which is 0.34 s in `hit-other-duck` and about 0.1 s in the two impacts. The page finds the place itself, and the files stay as they are.
 - **The charge repeats only from 1.21 to 1.46 s.** The whole file swells, fades and ends in silence, so a throw held at full charge would go quiet. It pulses eight times a second, and both ends of the loop are between two pulses.
+- **A crash plays two sounds at once**, a deep boom and a sharp crunch, and a lower pitch for the blimp.
 - **The menu dings**, at a new pitch each time, when the pointer reaches a button and when it clicks one. It quacked at first, and `quack.m4a` is still there.
 - **The menu and room sounds are KDE's Oxygen set**, from 2008 like the look of the menu. They replaced Windows XP's own, which aren't free to publish.
 - **No "bruh" when a player is hit or thrown.** The brief asked for it, and Jack had it taken out.
+- **Under water the music goes through a low-pass filter at 500 Hz**, when the camera is under and not when the duck is, so it fits what's on the screen. Treble drops by 18 dB and the whole track by 3, which a phone's speaker can still play. It also slows to 85%, and its pitch sinks with it. The other sounds stay clear.
 - **Browsers keep the page silent** until the first click.
 
 ## Measured
@@ -96,10 +110,10 @@ January 1, 2027, on a MacBook Pro (M4 Pro) at 1920 x 1080 and medium quality. No
 | What | Target | Measured |
 |---|---|---|
 | Frame rate, one player | 60 | 120, the screen's limit, in every view and during a collapse |
-| Draw calls in a typical view | under 400 | 197 to 207 in the city, 409 with all of it in view. 71 to 190 on Sunset Keys, 94 to 210 on Mount Waddle |
+| Draw calls in a typical view | under 400 | 205 to 219 in the city, 414 with all of it in view. 71 to 190 on Sunset Keys, 94 to 210 on Mount Waddle |
 | Match time, one player | | 1.4 to 1.6 ms on average |
 | Match time, two players | | 3.2 ms standing, 6.0 running, 4.6 wrecking |
 | Match time, eight players | under 6 ms on average | 3.8 ms standing, 9.3 running, 8.5 wrecking. **Missed** |
-| Menu on screen, release build, same machine | 10 s at 50 Mbps | 0.4 s. The whole game is 6.9 MB, about 1.1 s of download at that speed |
+| Menu on screen, release build, same machine | 10 s at 50 Mbps | 0.4 s. The whole game was 6.9 MB then, about 1.1 s of download at that speed, and has 0.6 MB of new sounds since |
 
 The eight players were eight browsers on one computer, which makes the numbers worse than eight computers would. After half a minute of wrecking, a frame's match time was 63 ms with all eight open, and 4.2 ms in the same wrecked city once seven were closed. How much of the eight-player miss remains on separate computers hasn't been measured.

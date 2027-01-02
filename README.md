@@ -47,6 +47,8 @@ Without a key the game still works online, with codes and links only.
 - **Sunset Keys**: six islands joined by bridges, and two without one that hold treasure.
 - **Mount Waddle**: a snowy mountain with a town and a frozen lake. Ducks slide on the ice.
 
+A blimp flies over every map, and hot-air balloons over the first two. You can stand on them. Throw something at one and it comes down burning, and blows up where it lands. Rebuilding the map brings them back.
+
 ## Controls
 
 | Input | Action |

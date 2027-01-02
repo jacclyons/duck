@@ -82,6 +82,17 @@ export class Land extends Simulated {
         IslandE.spawn({ position: new Vec3(x, 0, z), hull: { vertices: rim, friction: 0.01 } });
     }
 
+    /** The corners of a piece of an arched bridge. Each end goes on for a meter just under the next piece, because feet trip over an edge between two. */
+    static plank(wide: f32, long: f32, bend: f32): Vec3[] {
+        const corners: Vec3[] = [], under = 0.12 - bend;
+        for (let x: i32 = -1; x <= 1; x += 2) for (let z: i32 = -1; z <= 1; z += 2) {
+            corners.push(new Vec3(x * wide / 2, 0.15, z * long / 2));
+            corners.push(new Vec3(x * wide / 2, -0.15, z * long / 2));
+            corners.push(new Vec3(x * wide / 2, under, z * (long / 2 + 1)));
+        }
+        return corners;
+    }
+
     /** An arched bridge of planks between two places on the ground. */
     static bridge(ax: f32, az: f32, bx: f32, bz: f32, wide: f32, rise: f32) {
         const dx = bx - ax, dz = bz - az, far = Math.sqrt(dx * dx + dz * dz);
@@ -89,9 +100,10 @@ export class Land extends Simulated {
         for (let i: i32 = 0; i < n; i++) {
             const t0 = i / n, t1 = (i + 1) / n, t = (t0 + t1) / 2;
             const y0 = rise * 4 * t0 * (1 - t0), y1 = rise * 4 * t1 * (1 - t1), run = far / n;
+            const long = Math.sqrt(run * run + (y1 - y0) * (y1 - y0));
             DeckE.spawn({
                 position: new Vec3(ax + dx * t, (y0 + y1) / 2 - 0.03, az + dz * t), rotation: turn.mul(Quat.euler(-Math.atan2(y1 - y0, run), 0, 0)),
-                deck: { map: Land.now }, box: { size: new Vec3(wide, 0.3, Math.sqrt(run * run + (y1 - y0) * (y1 - y0)) + 0.06) },
+                deck: { map: Land.now, wide: wide, long: long }, hull: { vertices: Land.plank(wide, long, 8 * rise / (n * far)) },
             });
         }
     }
@@ -100,4 +112,6 @@ export class Land extends Simulated {
 /** A piece of a bridge. The page lays its planks on it. */
 export class Deck extends Simulated {
     map: i32 = 0;
+    wide: f32 = 4;
+    long: f32 = 4;
 }

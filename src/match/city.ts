@@ -250,9 +250,9 @@ export class City extends Simulated {
             const z0 = -19 + i * 4.2222, z1 = z0 + 4.2222;
             const y0 = 2.9 * (1 - (z0 / 19) * (z0 / 19)), y1 = 2.9 * (1 - (z1 / 19) * (z1 / 19));
             const long = Math.sqrt((z1 - z0) * (z1 - z0) + (y1 - y0) * (y1 - y0));
-            GroundE.spawn({
+            IslandE.spawn({
                 position: new Vec3(-63, (y0 + y1) / 2 - 0.02, 63 + (z0 + z1) / 2), rotation: Quat.euler(-Math.atan2(y1 - y0, z1 - z0), 0, 0),
-                box: { size: new Vec3(3.6, 0.3, long + 0.06) },
+                hull: { vertices: Land.plank(3.6, long, 0.068) },
             });
         }
         for (let i: i32 = 0; i < 60; i++) {

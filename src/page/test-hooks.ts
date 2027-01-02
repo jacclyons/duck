@@ -1,11 +1,13 @@
 // Only loaded by the dev server with ?test in the address. The published build doesn't have it.
 import type { Simulation } from "@purrnet/three";
+import { Aircraft } from "../match/aircraft.js";
 import { Building } from "../match/building.js";
 import { Duck } from "../match/duck.js";
 import { ChunkE, SectionE } from "../match/entities.js";
 import { Land } from "../match/land.js";
 import { Prop } from "../match/prop.js";
 import { Rules } from "../match/rules.js";
+import { FIRST_Y, PIVOT_Y } from "../match/tuning.js";
 import { bedAt } from "./art/land.js";
 import type { PlayerInput } from "./input.js";
 
@@ -22,6 +24,7 @@ export function installTestHooks(sim: Simulation, input: PlayerInput, times: num
         props: () => sim.entities(Prop).map((p) => ({ kind: p.kind, at: v(p.position), home: v(p.home), rooted: p.rooted, extra: p.extra, size: v(p.size), turn: [p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w], holder: p.holder, pre: v(p.pre), moving: p.moving, fading: p.fading, ground: bedAt(p.position.x, p.position.z) })),
         buildings: () => sim.entities(Building).map((b) => ({ id: b.id, at: v(b.position), n: [b.nx, b.ny, b.nz], style: b.style, broken: [...b.broken], cracked: [...b.cracked], version: b.version })),
         counts: () => ({ chunks: sim.entities(ChunkE).length, sections: sim.entities(SectionE).length, props: sim.entities(Prop).length, extras: sim.entities(Prop).filter((p) => p.extra).length, awake: sim.entities(Prop).filter((p) => p.moving).length, buildings: sim.entities(Building).length }),
+        crafts: () => sim.entities(Aircraft).map((a) => ({ blimp: a.blimp, style: a.style, at: v(a.position), speed: v(a.speed), turn: [a.rotation.x, a.rotation.y, a.rotation.z, a.rotation.w], litAt: a.litAt, gone: a.gone, mid: v(a.mid), round: a.round })),
         chunks: () => sim.entities(ChunkE).map((c) => ({ at: v(c.body.position), size: v(c.box.size) })),
         warp: (x: number, y: number, z: number) => mine()!.warp(x, y, z),
         toss: (x: number, y: number, z: number, who = mine()!.id) => mine()!.toss(who, x, y, z),
@@ -29,7 +32,7 @@ export function installTestHooks(sim: Simulation, input: PlayerInput, times: num
         /** Turns to face a point, from the pivot its grab ray starts at. */
         face: (x: number, y: number, z: number) => {
             const p = mine()!.position;
-            const dx = x - p.x, dy = y - (p.y + 1.4), dz = z - p.z;
+            const dx = x - p.x, dy = y - (p.y + PIVOT_Y + FIRST_Y), dz = z - p.z;
             input.yaw = Math.atan2(-dx, -dz);
             input.pitch = Math.atan2(dy, Math.hypot(dx, dz));
         },

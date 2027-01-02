@@ -11,8 +11,10 @@ All of these are CC0 (public domain), so the game can use them without naming an
 | `splash-1.mp3` | [Splash, big 1, BigSoundBank](https://bigsoundbank.com/splash-big-1-s1519.html) | `1519.mp3` |
 | `splash-2.mp3` | [Splash, big 3, BigSoundBank](https://bigsoundbank.com/splash-big-3-s1521.html) | `1521.mp3` |
 | `drop.wav` | [Interface Sounds by Kenney](https://kenney.nl/assets/interface-sounds), from [this copy on GitHub](https://github.com/Calinou/kenney-interface-sounds) | `minimize_008.wav` |
+| `ignite.mp3` | [Gasoline catching fire 1, BigSoundBank](https://bigsoundbank.com/gasoline-catching-fire-1-s1340.html) | `1340.mp3` |
+| `boom.wav`, `blast.wav` | [Sci-Fi Sounds by Kenney](https://kenney.nl/assets/sci-fi-sounds), from [this copy on GitHub](https://github.com/Boyquotes/kenney-sci-fi-sounds-for-godot) | `low_frequency_explosion_000.ogg`, `explosion_crunch_004.ogg` |
 
-The OGG files were saved as WAV, because older versions of Safari can't play OGG. Nothing else about them was changed.
+The OGG files were saved as WAV, because older versions of Safari can't play OGG. Nothing else about them was changed. `ignite.mp3` is the first 6.5 seconds of its original in mono, compressed so that the burning after the first whoosh is loud enough to hear, and faded out.
 
 ## Open source: the Oxygen sounds
 

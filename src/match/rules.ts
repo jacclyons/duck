@@ -1,13 +1,14 @@
 import { command, Events, Match, on, Physics3D, simulate, Simulated, Vec3, View, type i32, type Sender } from "@purrnet/cheetah";
+import { Aircraft } from "./aircraft.js";
 import { Building } from "./building.js";
 import { City } from "./city.js";
 import { Duck } from "./duck.js";
-import { BallE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, SectionE } from "./entities.js";
+import { BallE, BalloonE, BlimpE, ChunkE, DeckE, DuckE, GroundE, IslandE, LandE, PropE, SectionE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Keys } from "./keys.js";
 import { Land, MapId } from "./land.js";
 import { Peak } from "./peak.js";
-import { GRAVITY, NPCS, SEABED } from "./tuning.js";
+import { DUCK_HEIGHT, GRAVITY, NPCS, SEABED } from "./tuning.js";
 
 /** The rules of the whole match: who is in it, resets, and what scares the city's ducks. */
 export class Rules extends Simulated {
@@ -46,6 +47,8 @@ export class Rules extends Simulated {
         for (const b of Building.findAll()) b.destroy();
         for (const e of PropE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
         for (const e of BallE.findAll()) { e.body.enabled = false; e.prop.destroy(); }
+        for (const e of BlimpE.findAll()) { e.body.enabled = false; e.craft.destroy(); }
+        for (const e of BalloonE.findAll()) { e.body.enabled = false; e.craft.destroy(); }
         for (const e of LandE.findAll()) { e.body.enabled = false; e.land.destroy(); }
         for (const e of DeckE.findAll()) { e.body.enabled = false; e.deck.destroy(); }
         for (const e of GroundE.findAll()) { e.body.enabled = false; e.destroy(); }
@@ -80,6 +83,7 @@ export class Rules extends Simulated {
         else if (Land.now === MapId.Peak) Peak.build();
         else City.build();
         City.taken = [];
+        Aircraft.launch();
     }
 
     @on(Events.PlayerJoined) static join(e: Events.PlayerJoined) {
@@ -136,7 +140,7 @@ export class Rules extends Simulated {
         const home = Rules.flockHome((id - 1) % 5), a = id * 2.4;
         const r = 9 + (id % 4) * 2.2;
         const x = home.x + Math.sin(a) * r, z = home.z + Math.cos(a) * r;
-        return new Vec3(x, Land.heightAt(x, z) + 1.3, z);
+        return new Vec3(x, Land.heightAt(x, z) + DUCK_HEIGHT / 2 + 0.1, z);
     }
 
     static scare(at: Vec3, by: i32) {
@@ -160,6 +164,7 @@ export class Rules extends Simulated {
             else p.prop.goingHome = true;
         }
         for (const p of BallE.findAll()) p.prop.goingHome = true;
+        for (const a of Aircraft.findAll()) a.returning = true;
         for (const d of Duck.findAll()) d.respawning = true;
         View({ verified: true }, () => hooks.worldReset(name));
     }

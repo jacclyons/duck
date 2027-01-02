@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DUCK_RADIUS } from "../match/tuning.js";
 import { SUN } from "./art/sky.js";
 
 const FULL = "varying vec2 vUv; void main() { vUv = position.xy*0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
@@ -111,6 +112,6 @@ export class Patches {
         this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; scene.add(this.mesh);
     }
     begin() { this.n = 0; }
-    add(x: number, y: number, z: number, above: number) { if (this.n >= 48 || above > 14) return; const r = 0.95 + above * 0.05; this.m.makeScale(r, 1, r).setPosition(x, y + 0.025, z); this.mesh.setMatrixAt(this.n, this.m); this.fade.setX(this.n++, 0.62 / (1 + above * 0.5)); }
+    add(x: number, y: number, z: number, above: number) { if (this.n >= 48 || above > 14) return; const r = DUCK_RADIUS * 1.6 + above * 0.05; this.m.makeScale(r, 1, r).setPosition(x, y + 0.025, z); this.mesh.setMatrixAt(this.n, this.m); this.fade.setX(this.n++, 0.62 / (1 + above * 0.5)); }
     end() { this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; this.fade.needsUpdate = true; }
 }

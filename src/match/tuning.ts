@@ -12,16 +12,17 @@ export const TELEJUMP_FORWARD = 0.9;
 export const LAUNCH_DECAY = 4.5;
 export const LAUNCH_LANDING = 0.3;
 export const CHARGE_TICKS = 90;
-export const DUCK_RADIUS = 0.6;
-export const DUCK_HEIGHT = 2.4;
+/** About as tall as a person, so that ducks fit the doors, cars and furniture. */
+export const DUCK_RADIUS = 0.45;
+export const DUCK_HEIGHT = 1.8;
 export const DUCK_MASS = 1.5;
 export const PITCH_LIMIT = 1.45;
 export const SENSITIVITY = 0.004;
 export const FOV = 75;
-export const PIVOT_Y = 1.35;
+export const PIVOT_Y = 1;
 export const FIRST_Y = 0.05;
 export const FIRST_Z = 0.2;
-export const THIRD_Y = 0.5;
+export const THIRD_Y = 0.4;
 export const THIRD_Z = 5.5;
 
 export const GRAB_RANGE = 40;
@@ -88,6 +89,15 @@ export const L_BUILDING = 2;
 export const L_PROP = 4;
 export const L_DUCK = 8;
 export const L_SECTION = 16;
+export const L_AIR = 32;
+
+/** What is thrown at the blimp or a balloon at least this fast sets it on fire. */
+export const IGNITE_SPEED = 14;
+/** A burning one falls faster by this each second, up to the highest speed. That takes one from 45 m up about 5 seconds. */
+export const BURN_FALL = 4;
+export const BURN_FALL_MAX = 20;
+/** The style of rubble that burned. The others are the styles of buildings. */
+export const CHARRED = 7;
 
 export const WALKING = 0;
 export const RAGDOLL = 1;

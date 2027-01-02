@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeVertices, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Duck } from "../match/duck.js";
-import { HELD, RAGDOLL, WALKING, WATER_Y } from "../match/tuning.js";
+import { DUCK_HEIGHT, HELD, RAGDOLL, WALKING, WATER_Y } from "../match/tuning.js";
 import { MapId } from "../match/land.js";
 import { POND } from "./art/ground.js";
 import { shown } from "./art/land.js";
@@ -11,7 +11,9 @@ import { Crowd, NECK, vinyl } from "./art/vinyl.js";
 export const COLORS = ["#FFC400", "#4FC0FB", "#96E021", "#FB5F7B", "#B679FF", "#FF8A1F", "#22D3B6", "#FF7AC8"];
 const PALETTE = COLORS.map((c) => new THREE.Color(c));
 
-/** The user's model, turned upright, scaled to fill the 2.4 m hitbox, with smooth shading and its yellow marked as tintable. */
+/** The model is 2.4 m tall, and everything that moves it here counts in its meters. This turns them into the match's. */
+export const DRAWN = DUCK_HEIGHT / 2.4;
+/** The user's model, turned upright, scaled to 2.4 m, with smooth shading and its yellow marked as tintable. */
 export async function loadDuck(url: string): Promise<THREE.BufferGeometry> {
     const gltf = await new GLTFLoader().loadAsync(url);
     gltf.scene.updateMatrixWorld(true);
@@ -121,13 +123,13 @@ export class DuckView {
                 else { const k = Math.sin(f * Math.PI); sy *= 1 - 0.25 * k; sx *= 1 + 0.3 * k; r.headPitch = k * 0.4; }
             }
 
-            r.at.set(p.x + x, p.y + y, p.z);
+            r.at.set(p.x + x * DRAWN, p.y + y * DRAWN, p.z);
             if (d.state === RAGDOLL) { const o = d.rotation; r.rot.set(o.x, o.y, o.z, o.w).multiply(this.q2.setFromEuler(this.e.set(0, yaw, 0))); }
             else r.rot.setFromEuler(this.e.set(pitch, yaw, roll, "YXZ"));
             // Squash and tilt from the feet and not from the middle
             const foot = this.v.set(0, -1.2, 0).applyQuaternion(this.q.setFromEuler(this.e.set(d.state === WALKING && d.emote !== 3 ? pitch : 0, yaw, d.state === WALKING ? roll : 0, "YXZ")));
-            if (walking && !swims && !(d.emote === 3 && t < long)) { r.at.x -= foot.x; r.at.z -= foot.z; r.at.y += -1.2 - foot.y * sy; }
-            this.m.compose(r.at, r.rot, this.s.set(sx, sy, sx));
+            if (walking && !swims && !(d.emote === 3 && t < long)) { r.at.x -= foot.x * DRAWN; r.at.z -= foot.z * DRAWN; r.at.y += (-1.2 - foot.y * sy) * DRAWN; }
+            this.m.compose(r.at, r.rot, this.s.set(sx, sy, sx).multiplyScalar(DRAWN));
             hold(d.id, this.m);
             this.hq.setFromEuler(this.e.set(r.headPitch, r.headYaw, r.headYaw * 0.15, "YXZ"));
             const color = PALETTE[d.seat % 8]!, glow = d.id === glowing ? 1 : d.holder ? 0.75 : 0;
@@ -136,5 +138,5 @@ export class DuckView {
         this.crowd.finish(); this.shadowOnly.finish();
     }
     /** Where a duck's head is drawn, for the light ribbon and the name tag. */
-    headOf(id: number, out: THREE.Vector3): boolean { const r = this.rigs.get(id); if (!r) return false; out.set(0, NECK + 0.5, 0).applyQuaternion(r.rot).add(r.at); return true; }
+    headOf(id: number, out: THREE.Vector3): boolean { const r = this.rigs.get(id); if (!r) return false; out.set(0, (NECK + 0.5) * DRAWN, 0).applyQuaternion(r.rot).add(r.at); return true; }
 }

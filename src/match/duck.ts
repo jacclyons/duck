@@ -1,6 +1,7 @@
 import {
     command, dev, Match, noPlayer, on, Physics3D, Quat, simulate, Vec2, Vec3, View, withOwnership, type f32, type i32, type PlayerID,
 } from "@purrnet/cheetah";
+import { Aircraft } from "./aircraft.js";
 import { Chunk } from "./building.js";
 import { Calc } from "./calc.js";
 import { Controls } from "./controls.js";
@@ -9,7 +10,7 @@ import { Land } from "./land.js";
 import { Prop } from "./prop.js";
 import { Thing } from "./thing.js";
 import {
-    AIR_JUMP_TICKS, AWAY_TICKS, BREAK_KEEP, BREAK_SPEED, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
+    AIR_JUMP_TICKS, AWAY_TICKS, BREAK_KEEP, BREAK_SPEED, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
     HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
     LAUNCH_DECAY, LAUNCH_LANDING, PITCH_LIMIT, PIVOT_Y, RAGDOLL, RAGDOLL_BOUNCE, RAGDOLL_DRAG, RAGDOLL_SLOW, RAGDOLL_TICKS, RESET_TICKS,
     SEABED, SPRINT, SWEEP_SPEED, SWIM, SWIM_GRIP, SWIM_HOP, SWIM_SPRINT, SWIM_UP, TELEJUMP_FORWARD, TELEJUMP_MAX, TELEJUMP_MIN, TELEJUMP_UP, THIRD_Y, THIRD_Z, THROW_CONVERGES, THROW_MAX,
@@ -65,6 +66,8 @@ export class Duck extends Thing {
     resetTicks: i32 = 0;
     emote: i32 = 0;
     emoteTick: i32 = 0;
+    /** The speed of the blimp or balloon it stands on, which it keeps in a jump from there. */
+    ride = Vec3.zero;
 
     // The city's ducks
     way = Vec3.forward;
@@ -149,7 +152,7 @@ export class Duck extends Thing {
             this.jumpCharge = 0;
             if (this.state === WALKING && this.swimming) body.velocity = this.paddle(Vec3.zero, this.buoyancy(body.position.y), body.velocity);
             else if (this.state === WALKING) {
-                body.velocity = new Vec3(this.launch.x, body.velocity.y, this.launch.z);
+                body.velocity = new Vec3(this.launch.x + this.ride.x, body.velocity.y, this.launch.z + this.ride.z);
                 this.launch = this.launch.scale(0.92);
             }
             return;
@@ -237,7 +240,7 @@ export class Duck extends Thing {
             this.grounded = false;
             View(() => hooks.jump(at, this.isOwner));
         }
-        const out = new Vec3(move.x + this.launch.x, rise, move.z + this.launch.z);
+        const out = new Vec3(move.x + this.launch.x + this.ride.x, rise, move.z + this.launch.z + this.ride.z);
         this.launch = this.launch.scale(Math.max(0, 1 - LAUNCH_DECAY * Match.deltaTime));
         return out;
     }
@@ -262,7 +265,7 @@ export class Duck extends Thing {
         let lift = this.buoyancy(y);
         if (up) lift = SWIM_UP;
         else if (free && moving) lift = way.y;
-        if (y < SEABED + 1.3) lift = Math.max(0, lift); // far out there is nothing to stand on
+        if (y < SEABED + DUCK_HEIGHT / 2 + 0.1) lift = Math.max(0, lift); // far out there is nothing to stand on
         return this.paddle(new Vec3(way.x, 0, way.z), lift, now);
     }
 
@@ -315,6 +318,7 @@ export class Duck extends Thing {
         const to = from.add(way.scale(GRAB_RANGE));
         const wall = Physics3D.raycast(from, to, { ignore: this, mask: L_BUILDING | L_GROUND });
         const reach = wall === null ? GRAB_RANGE : wall.fraction * GRAB_RANGE;
+        // The boxes are bigger than the ducks, which makes them easy to grab
         let best: Thing | null = null;
         let near: f32 = reach;
         for (const d of Duck.findAll()) {
@@ -423,6 +427,7 @@ export class Duck extends Thing {
             this.state = WALKING;
             this.launch = Vec3.zero;
             this.skate = Vec3.zero;
+            this.ride = Vec3.zero;
             this.swimming = false;
             this.jumpCharge = 0;
             this.fallSpeed = 0;
@@ -435,12 +440,13 @@ export class Duck extends Thing {
             this.state = WALKING;
             this.swimming = false;
             this.launch = Vec3.zero;
+            this.ride = Vec3.zero;
             body.velocity = Vec3.zero;
             body.position = this.warpTo;
             this.snap();
         }
         this.carried = this.holder !== 0;
-        this.feel(body.position, body.velocity.y);
+        this.feel(body.position, body.velocity);
         this.soak(body.position, body.velocity);
         if (this.holder !== 0) {
             const off = this.want.sub(body.position);
@@ -466,7 +472,7 @@ export class Duck extends Thing {
             body.velocity = this.tumble(body.velocity, body.position);
             if (this.isUp() && !this.swimming) {
                 body.velocity = Vec3.zero;
-                body.position = body.position.add(new Vec3(0, 0.62, 0));
+                body.position = body.position.add(new Vec3(0, DUCK_HEIGHT / 2 - DUCK_RADIUS + 0.02, 0));
             }
         } else if (this.npc && this.state === WALKING) {
             body.velocity = this.wander(body.position, body.velocity);
@@ -494,18 +500,23 @@ export class Duck extends Thing {
     private soak(at: Vec3, speed: Vec3) {
         const was = this.swimming, deep = WATER_Y - at.y;
         const rising: f32 = was ? 6 : 1;
-        this.swimming = this.holder === 0 && (deep > 1 || (speed.y < rising && (deep > 0.1 || (deep > -0.6 && !this.grounded))));
+        this.swimming = this.holder === 0 && (deep > 1 || (speed.y < rising && (deep > 0.1 || (deep > -DUCK_HEIGHT / 4 && !this.grounded))));
         if (!this.swimming) return;
         this.fallSpeed = 0;
+        this.ride = Vec3.zero;
         if (was) return;
         this.glide = new Vec3(speed.x - this.launch.x, 0, speed.z - this.launch.z);
         if (speed.y < -5) View(() => hooks.splash(at, this.isOwner));
     }
 
-    private feel(at: Vec3, falling: f32) {
-        const under = Physics3D.cast(new Physics3D.SphereCollider({ radius: 0.5 }), at, at.sub(new Vec3(0, 0.8, 0)), { ignore: this });
+    private feel(at: Vec3, speed: Vec3) {
+        const falling = speed.y;
+        const under = Physics3D.cast(new Physics3D.SphereCollider({ radius: DUCK_RADIUS - 0.1 }), at, at.sub(new Vec3(0, DUCK_HEIGHT / 2 - DUCK_RADIUS + 0.2, 0)), { ignore: this });
         const was = this.grounded;
-        this.grounded = under !== null && falling < 2;
+        // Walking up a hill takes it up fast too, but along the ground and not away from it
+        const uphill = was && under !== null && under.normal.y > 0.8 && speed.dot(under.normal) < 2;
+        this.grounded = under !== null && (falling < 2 || uphill);
+        if (this.grounded) this.ride = under !== null && under.entity instanceof Aircraft ? under.entity.speedAt(at) : Vec3.zero;
         if (!this.grounded) this.fallSpeed = Math.min(this.fallSpeed, falling);
         else {
             if (!was) {
@@ -531,7 +542,7 @@ export class Duck extends Thing {
                 v = v.scale(BREAK_KEEP);
             }
         }
-        const under = Physics3D.cast(new Physics3D.SphereCollider({ radius: 0.5 }), at, at.sub(new Vec3(0, 1, 0)), { ignore: this });
+        const under = Physics3D.cast(new Physics3D.SphereCollider({ radius: DUCK_RADIUS - 0.1 }), at, at.sub(new Vec3(0, DUCK_HEIGHT / 2 - DUCK_RADIUS + 0.4, 0)), { ignore: this });
         this.airTicks = under === null ? this.airTicks + 1 : 0;
         if ((this.downTicks > 12 && under !== null && speed < RAGDOLL_SLOW) || this.downTicks > RAGDOLL_TICKS) {
             this.state = WALKING;
@@ -588,7 +599,8 @@ export class Duck extends Thing {
         }
         const shore = Land.inland(at), inward = new Vec3(shore.x, 0, shore.z), atSea = shore.y < 0;
         if ((Match.tick + this.id * 5) % 12 === 0 && !this.paused) {
-            const wall = Physics3D.raycast(at, at.add(this.way.scale(2.6)), { ignore: this, mask: L_BUILDING | L_PROP | L_GROUND });
+            // A longer look would take the slope of a hill for a wall
+            const wall = Physics3D.raycast(at, at.add(this.way.scale(2)), { ignore: this, mask: L_BUILDING | L_PROP | L_GROUND });
             if (wall !== null) {
                 // It hops onto the pier, and goes around what stands there
                 if (this.swimming) return this.leave(this.way.scale(this.pace), SWIM_HOP);
@@ -600,7 +612,7 @@ export class Duck extends Thing {
         const pace = this.scared > 0 ? 8.5 : this.paused ? 0 : this.pace;
         this.yaw = Math.atan2(-this.way.x, -this.way.z);
         if (this.swimming) return this.paddle(this.way.scale(pace), this.buoyancy(at.y), now);
-        const out = new Vec3(this.way.x * pace + this.launch.x, now.y, this.way.z * pace + this.launch.z);
+        const out = new Vec3(this.way.x * pace + this.launch.x + this.ride.x, now.y, this.way.z * pace + this.launch.z + this.ride.z);
         this.launch = this.launch.scale(0.92);
         return out;
     }
@@ -656,9 +668,26 @@ export class Duck extends Thing {
         const npc = this.npc;
         View(() => hooks.struck(at, hard, this.isOwner, npc));
 
-        // Each pair counts once every 0.4 seconds
-        const thrower = Duck.ofPlayer(by);
-        if (thrower === null || thrower === this || speed < 5) return;
+        if (speed >= 5) this.tell(by, at, hard);
+    }
+
+    /** An explosion throws it away. */
+    blast(at: Vec3, knock: Vec3, by: PlayerID) {
+        if (this.holder !== 0) return;
+        this.lastHit = Match.tick;
+        this.fallOver();
+        this.letGo(false);
+        this.shove(knock);
+        if (by !== noPlayer) this.blame(by);
+        const npc = this.npc, hard = knock.length();
+        View(() => hooks.struck(at, hard, this.isOwner, npc));
+        this.tell(by, at, hard);
+    }
+
+    /** Tells everyone whose throw hit this duck. Each pair counts once every 0.4 seconds. */
+    private tell(by: PlayerID, at: Vec3, hard: f32) {
+        const thrower = Duck.ofPlayer(by), ko = hard > KO_SPEED;
+        if (thrower === null || thrower === this) return;
         if (!this.npc && !Rules.counts(thrower.seat, this.seat)) return;
         const victim: i32 = this.id, attacker: i32 = thrower.id;
         const byName = thrower.tag, name = this.npc ? "" : this.tag;

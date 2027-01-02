@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import { Kind } from "../match/kinds.js";
 import type { Prop } from "../match/prop.js";
+import { CHARRED } from "../match/tuning.js";
 import { Kit, Tile } from "./art/kit.js";
 import { model, TINTS } from "./art/models.js";
 import { Crowd, vinyl } from "./art/vinyl.js";
 
 /** Kinds small enough to leave out when they are far away, with the distance they go at. */
 const FAR: Record<number, number> = { [Kind.Snowball]: 170, [Kind.Gift]: 130, [Kind.Sled]: 150, [Kind.Chest]: 190, [Kind.Cone]: 110, [Kind.Chair]: 130, [Kind.Books]: 70, [Kind.Lamp]: 110, [Kind.Hydrant]: 130, [Kind.Rubble]: 210, [Kind.Mailbox]: 160, [Kind.Trash]: 160, [Kind.Surfboard]: 170, [Kind.Television]: 110, [Kind.CafeTable]: 160, [Kind.Lounger]: 170, [Kind.Barrel]: 190, [Kind.Melon]: 100, [Kind.Gnome]: 120, [Kind.Cooler]: 120, [Kind.RubberRing]: 150, [Kind.Toilet]: 120, [Kind.ShopCart]: 130, [Kind.Bike]: 140, [Kind.Sandcastle]: 150 };
-const WHITE = new THREE.Color("#ffffff");
+const WHITE = new THREE.Color("#ffffff"), SOOT = new THREE.Color("#35302d");
 
 const SHOPS = ["BREAD", "GELATO", "NOODLES", "TOYS", "BOOKS", "POND MART", "FEATHERS", "FLOWERS", "PIZZA", "BIKES", "SURF SHOP", "TACOS", "HATS", "RECORDS", "CANDY", "THE NEST"];
 const INK = ["#ff3f8e", "#1a8ce8", "#ff7a0f", "#5fae00", "#8a4dff"];
@@ -77,7 +78,7 @@ export class PropView {
             if (shake > 0) this.p.add(this.s.set(Math.sin(time * 91), Math.sin(time * 83 + 2), Math.sin(time * 97 + 4)).multiplyScalar(0.07 * shake * shake));
             if (kind === Kind.Rubble) this.s.set(size.x * f, size.y * f, size.z * f); else this.s.setScalar(f);
             this.m.compose(this.p, this.q, this.s);
-            const tints = this.tints[kind]!, h = p.home, pick = p.style ? p.style : Math.abs(Math.floor(h.x * 7.3) + Math.floor(h.z * 3.7)), tint = tints[pick % tints.length] ?? WHITE;
+            const tints = this.tints[kind]!, h = p.home, pick = p.style ? p.style : Math.abs(Math.floor(h.x * 7.3) + Math.floor(h.z * 3.7)), tint = kind === Kind.Rubble && p.style === CHARRED ? SOOT : tints[pick % tints.length] ?? WHITE;
             const glow = p === aim ? 1 : p.holder ? 0.6 : 0;
             this.crowds[kind]!.add(this.m, tint, glow);
             if (kind === Kind.Sign && this.lettersN < 90 && d2 < 28900) {

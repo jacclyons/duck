@@ -1,5 +1,5 @@
 // The sea: falling in, floating, diving, getting out again, and jumping out of a long throw.
-import { key, launch, open, serve, wait } from "./lib.mjs";
+import { key, launch, open, serve, STAND, wait } from "./lib.mjs";
 const errors = [], results = [], server = await serve(4192);
 const check = (n, ok, v) => results.push(`${ok ? "ok  " : "FAIL"} ${n}: ${JSON.stringify(v)}`);
 const me = (page) => page.evaluate(() => window.mine()), far = (m) => Math.hypot(m.at[0], m.at[2]), r1 = (v) => +v.toFixed(1);
@@ -27,7 +27,7 @@ try {
             check("sinks a few meters first", Math.min(...(await path(page)).map((p) => p.at[1])) < -3, r1(Math.min(...(await path(page)).map((p) => p.at[1]))));
             await look(page, Math.PI, -1); await key(page, "KeyW", 2600);
             const low = await me(page); check("dives where it looks", low.at[1] < -9 && low.swimming, low.at.map(r1));
-            await look(page, Math.PI, -1.4); await key(page, "KeyW", 2500); check("the seabed stops it", (await me(page)).at[1] > -15, r1((await me(page)).at[1]));
+            await look(page, Math.PI, -1.4); await key(page, "KeyW", 2500); check("the seabed stops it", (await me(page)).at[1] > STAND - 16.1, r1((await me(page)).at[1]));
             await look(page, Math.PI, 0); await key(page, "Space", 3400); await wait(600);
             const top = Math.max(...(await path(page)).map((p) => p.at[1])); check("Space swims up and hops out", top > 0.8, r1(top));
             await look(page, 0, 0); await page.keyboard.down("ShiftLeft"); await page.keyboard.down("KeyW"); await wait(1200); const fast = (await me(page)).v ?? (await path(page)).at(-1).v; check("sprints at 12 in the water", Math.abs(Math.hypot(fast[0], fast[2]) - 12) < 0.3, r1(Math.hypot(fast[0], fast[2])));
@@ -35,11 +35,11 @@ try {
         }),
         part("walk out", async (page) => {
             await page.evaluate(() => window.warp(185, 1, 0)); await wait(1800); await look(page, Math.PI / 2, 0); await key(page, "KeyW", 4200);
-            const m = await me(page), p = await path(page); check("swims to the beach and walks out", far(m) < 168 && !m.swimming && m.grounded && m.at[1] > 1.1, { at: m.at.map(r1), swam: p.some((q) => q.swimming) });
+            const m = await me(page), p = await path(page); check("swims to the beach and walks out", far(m) < 168 && !m.swimming && m.grounded && m.at[1] > STAND - 0.1, { at: m.at.map(r1), swam: p.some((q) => q.swimming) });
             await page.evaluate(() => window.warp(6, 1.3, 201)); await wait(300); await look(page, -Math.PI / 2, 0); await key(page, "KeyW", 1500); await wait(2000);
             check("walks off the pier and stays in the sea", (await me(page)).swimming && (await me(page)).at[0] > 11, (await me(page)).at.map(r1));
             await look(page, Math.PI / 2, 0); await page.keyboard.down("KeyW"); await wait(300); await key(page, "Space", 900); await wait(300); await page.keyboard.up("KeyW"); await wait(500);
-            const on = await me(page); check("hops back onto the pier", !on.swimming && on.grounded && on.at[1] > 1.2, on.at.map(r1));
+            const on = await me(page); check("hops back onto the pier", !on.swimming && on.grounded && on.at[1] > STAND, on.at.map(r1));
         }),
         part("jump", async (page) => {
             await thrown(page, [0, 60, 0]); await wait(1500); await key(page, "Space", 60); const early = await me(page); check("no jump in the first 2.5 seconds", early.state === 1, { state: early.state, air: early.airTicks });

@@ -1,5 +1,5 @@
 // Movement, telekinesis and impacts against the tuning tables.
-import { key, launch, open, serve, stats, wait } from "./lib.mjs";
+import { key, launch, open, serve, STAND, stats, wait } from "./lib.mjs";
 
 const errors = [], results = [];
 const check = (name, ok, got) => results.push(`${ok ? "ok  " : "FAIL"} ${name}: ${JSON.stringify(got)}`);
@@ -10,7 +10,7 @@ try {
     console.log(JSON.stringify(await page.evaluate(() => window.counts())));
     await wait(1500);
     const start = await page.evaluate(() => window.mine());
-    check("stands at the start on the ground", start.grounded && near(start.at[2], 18, 0.6) && near(start.at[1], 1.2, 0.06), start.at);
+    check("stands at the start on the ground", start.grounded && near(start.at[2], 18, 0.6) && near(start.at[1], STAND, 0.06), start.at);
     await page.evaluate(() => { const t = { top: -9, fast: 0, log: [] }; window.track = t; setInterval(() => { const m = window.mine(); if (!m) return; t.top = Math.max(t.top, m.at[1]); t.fast = Math.max(t.fast, Math.hypot(m.pre[0], m.pre[2])); }, 4); });
     const reset = () => page.evaluate(() => { window.track.top = -9; window.track.fast = 0; });
     const track = () => page.evaluate(() => ({ ...window.track }));
