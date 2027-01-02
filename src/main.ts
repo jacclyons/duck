@@ -219,5 +219,5 @@ let waited = 0; while (!mapReady() && waited++ < 400) { sim.frame(); await new P
 city.show(sim); loaded(0.9); await breathe();
 // Every shader is ready before the first throw, so none of them stalls the game later
 await stage.warm();
-frame(); loaded(1);
+frame(); loaded(1); if (!testing) audio.begin();
 requestAnimationFrame(() => requestAnimationFrame(() => { const l = document.querySelector("#loading")!; l.classList.add("done"); setTimeout(() => l.remove(), 600); }));

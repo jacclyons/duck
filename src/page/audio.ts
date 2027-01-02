@@ -78,9 +78,17 @@ export class Audio {
     effectsVolume = 0.7; musicVolume = 0.35;
     private motors: Motors | null = null;
 
-    /** Browsers only start sound after a click or a key. */
+    /** Starts the sound without waiting for a click. A browser that doesn't allow that yet does from the first click, tap or key, anywhere on the page. */
+    begin() {
+        this.start();
+        for (const type of ["pointerdown", "pointerup", "touchend", "keydown"]) addEventListener(type, () => this.start(), { capture: true, passive: true });
+    }
     start() {
-        if (this.ctx) { void this.ctx.resume(); return; }
+        if (this.ctx) {
+            if (this.ctx.state !== "running") void this.ctx.resume().catch(() => {});
+            if (this.wantMusic && this.tune?.paused) void this.tune.play().catch(() => {}); // the browser refused it before
+            return;
+        }
         const c = (this.ctx = new AudioContext());
         this.effects = c.createGain(); this.music = c.createGain();
         const limit = c.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.connect(c.destination);

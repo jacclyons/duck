@@ -39,8 +39,6 @@ try {
             const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
             page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (["error", "warning"].includes(m.type())) errors.push(m.text()); });
             await page.addInitScript(record); await page.goto(server.url); await page.waitForSelector(".tiles", { timeout: 20000 }); await page.waitForSelector("#loading", { state: "detached", timeout: 20000 });
-            await page.hover("text=Settings"); await wait(200);
-            check("silent before the first click, as browsers want", (await heard(page)).length === 0, await heard(page));
             await page.click("text=Settings"); await wait(1200); await page.click(".back"); await wait(600);
             const before = (await heard(page)).length; let times = 0;
             for (let i = 0; i < 10; i++) for (const t of ["text=How to Play", "text=Settings"]) { await page.hover(t); times++; await wait(180); }
@@ -52,6 +50,38 @@ try {
                 await page.mouse.move(...at); await page.mouse.down(); await page.mouse.up(); await wait(900); clicks[t] = tally((await heard(page)).slice(n)); under += await page.evaluate((at) => document.elementFromPoint(...at)?.closest("button") ? 1 : 0, at); await page.click(".back"); await wait(500);
             }
             check("a click is silent, and so is a new button under a still pointer", under > 0 && Object.values(clicks).every((c) => !Object.keys(c).length), { under, clicks });
+        }),
+        part("first", async () => {
+            // Chrome lets a site play right away once somebody has played there often, and keeps a new one silent. A test browser does either, so both are asked for
+            const [free, strict] = await Promise.all(["no-user-gesture-required", "document-user-activation-required"].map((p) => launch(`--autoplay-policy=${p}`)));
+            // To Chrome, a test that looks into a page is a person who touched it. So these pages tell about themselves, and the mouse goes by place
+            const tell = () => {
+                let ctx, tune; window.AudioContext = class extends AudioContext { constructor(...o) { super(...o); ctx = this; } }; const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { tune = this; return play.call(this); };
+                setInterval(() => { const spots = {}; for (const b of document.querySelectorAll(".tile")) { const r = b.getBoundingClientRect(); spots[b.textContent] = [r.x + r.width / 2, r.y + r.height / 2]; } console.log("@" + JSON.stringify({ ready: !!document.body && !document.querySelector("#loading"), menu: !document.querySelector("#menu")?.hidden, touched: navigator.userActivation.hasBeenActive, sound: ctx?.state ?? "none", music: tune && !tune.paused ? tune.currentTime : 0, heard: window.heard.map((h) => h.name), spots })); }, 100);
+            };
+            const visit = async (b, query = "") => {
+                const page = await b.newPage({ viewport: { width: 1280, height: 720 } }); let now = {}; page.on("pageerror", (e) => errors.push(`first: ${e.message}`)); page.on("console", (m) => { if (m.text().startsWith("@")) now = JSON.parse(m.text().slice(1)); });
+                await page.addInitScript(record); await page.addInitScript(tell); await page.goto(server.url + query);
+                const until = async (ok) => { for (let i = 0; i < 200 && !ok(now); i++) await wait(100); if (!ok(now)) throw new Error(`never ready: ${JSON.stringify(now)}`); }; await until((n) => n.ready); await wait(1200);
+                const reach = async () => { for (const t of ["How to Play", "Settings"]) { const spot = Object.entries(now.spots).find(([k]) => k.includes(t))[1]; await page.mouse.move(...spot); await wait(250); } return { touched: now.touched, heard: now.heard.join() }; };
+                return { page, until, reach, now: () => now };
+            };
+            try {
+                await Promise.all([
+                    (async () => {
+                        const menu = await visit(free), got = await menu.reach(); check("where the browser allows it, sound plays before any click", !got.touched && got.heard === "hover,hover", got); await menu.page.close();
+                        const { page: host } = await visit(free); await host.click("text=New Game"); await host.click("text=Open a Room"); await host.waitForSelector("p.code", { timeout: 20000 });
+                        const guest = await visit(strict, `?join=${await host.textContent("p.code")}`); await guest.until((n) => !n.menu); await wait(500); const before = guest.now(); await guest.page.mouse.click(640, 360); await wait(1500); const a = guest.now(); await wait(1000); const b = guest.now();
+                        check("somebody who joins by link hears the music from the first click", !before.touched && !before.music && b.music > a.music + 0.5 && b.sound === "running", [before, a, b].map((n) => ({ touched: n.touched, sound: n.sound, music: round(n.music) })));
+                    })(),
+                    (async () => {
+                        for (const [what, act] of [["a click beside the buttons", (p) => p.mouse.click(8, 8)], ["a key", (p) => p.keyboard.press("KeyA")]]) {
+                            const menu = await visit(strict), before = await menu.reach(); await act(menu.page); await wait(500); const after = await menu.reach();
+                            check(`where it doesn't, ${what} is enough`, !before.touched && !before.heard && after.heard === "hover,hover", { before, after }); await menu.page.close();
+                        }
+                    })(),
+                ]);
+            } finally { await Promise.all([free.close(), strict.close()]); }
         }),
         part("car", async (browser) => {
             const page = await play(browser, "car"), on = () => page.evaluate(() => window.effects.audio.motors.running.size), loudest = async (ms) => { await page.evaluate(() => { window.loud.before = 0; }); await wait(ms); return page.evaluate(() => +window.loud.before.toFixed(3)); };
@@ -178,7 +208,7 @@ try {
     ]);
 } finally {
     console.log(results.join("\n"));
-    const real = errors.filter((e) => !e.includes("ScriptProcessorNode")); // the meter above
+    const real = errors.filter((e) => !e.includes("ScriptProcessorNode") && !e.includes("AudioContext was not allowed to start")); // the meter above, and Chrome before the first click
     if (real.length) console.log("errors:", real.length, [...new Set(real)].slice(0, 6).join("\n"));
     await server.close();
 }

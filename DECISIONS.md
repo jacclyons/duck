@@ -163,7 +163,7 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **No "bruh" when a player is hit or thrown.** The brief asked for it, and Jack had it taken out.
 - **Being knocked out plays a low punch, not a chime.** The Oxygen error sound before it jumped up an octave, and Jack found it too happy. `oxygen-dialog-error-critical.mp3` is still there. A hit too weak to knock a player out plays the same punch for them, softer, and louder the harder it was.
 - **Under water the music goes through a low-pass filter at 500 Hz**, when the camera is under and not when the duck is, so it fits what's on the screen. Treble drops by 18 dB and the whole track by 3, which a phone's speaker can still play. It also slows to 85%, and its pitch sinks with it. The other sounds stay clear.
-- **Browsers keep the page silent** until the first click.
+- **The sound starts with the page, where the browser allows it.** Chrome does for a site somebody has often played with sound, and for the installed game. Everywhere else the browser keeps a page silent until the first click, tap or key, and no page can change that. Moving the mouse doesn't count. Any click or key on the page is enough, not only one on a button. This also gave sound to players who join by link, who never click in the menu and heard nothing before.
 
 ## Measured
 

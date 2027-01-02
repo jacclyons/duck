@@ -17,7 +17,7 @@ export async function serve(usual = 4173) {
     await server.listen();
     return { url: `http://localhost:${port}/`, close: () => server.close() };
 }
-export const launch = () => chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--mute-audio"] });
+export const launch = (...more) => chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--mute-audio", ...more] });
 export async function open(browser, url, errors, name = "page", size = { width: 1280, height: 720 }) {
     const page = await browser.newPage({ viewport: size });
     let broke;
