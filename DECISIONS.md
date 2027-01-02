@@ -110,7 +110,7 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **Hits skip their file's quiet start**, which is 0.34 s in `hit-other-duck` and about 0.1 s in the two impacts. The page finds the place itself, and the files stay as they are.
 - **The charge repeats only from 1.21 to 1.46 s.** The whole file swells, fades and ends in silence, so a throw held at full charge would go quiet. It pulses eight times a second, and both ends of the loop are between two pulses.
 - **A crash plays two sounds at once**, a deep boom and a sharp crunch, and a lower pitch for the blimp.
-- **The menu dings**, at a new pitch each time, when the pointer reaches a button and when it clicks one. It quacked at first, and `quack.m4a` is still there.
+- **Reaching a button in the menu plays `hover.m4a`, and a click is silent.** Jack picked the sound and had the quack taken out. It doesn't play when a click puts a new button under a still pointer. An Oxygen ding did both jobs before, and `oxygen-message-contact-in.wav` is still there.
 - **The menu and room sounds are KDE's Oxygen set**, from 2008 like the look of the menu. They replaced Windows XP's own, which aren't free to publish.
 - **No "bruh" when a player is hit or thrown.** The brief asked for it, and Jack had it taken out.
 - **Under water the music goes through a low-pass filter at 500 Hz**, when the camera is under and not when the duck is, so it fits what's on the screen. Treble drops by 18 dB and the whole track by 3, which a phone's speaker can still play. It also slows to 85%, and its pitch sinks with it. The other sounds stay clear.

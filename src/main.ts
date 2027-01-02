@@ -116,7 +116,7 @@ const ui: Ui = new Ui({
     async join(code, picked) { const r = await join(code); if (!r.ok) { audio.play("problem"); if (sim.status.state === "offline") void Session.start(); return whyNot(r.reason, r.message, picked); } room = lastRoom = r.room || code; return undefined; },
     offline() { void settle().then(play); }, play() { void play(); },
     leave() { leaving = true; input.release(); audio.playMusic(false); audio.play("leave"); room = ""; void rooms.drop(); Session.leave(); own = true; void Session.start(); ui.setRoom("", 1); history.replaceState(null, "", location.pathname); ui.home(); setTimeout(() => { leaving = false; }, 500); },
-    rename, settings: apply, bought() { audio.play("purchase"); }, seat: () => mine()?.seat ?? 0, click() { audio.start(); audio.play("menu"); }, hover() { audio.play("menu"); }, progress: () => sim.status.joinProgress, rooms: () => rooms.list(), touch: () => input.touch,
+    rename, settings: apply, bought() { audio.play("purchase"); }, seat: () => mine()?.seat ?? 0, click() { audio.start(); }, hover() { audio.play("hover"); }, progress: () => sim.status.joinProgress, rooms: () => rooms.list(), touch: () => input.touch,
     /** A touch screen has no R key. Held for a moment, it rebuilds the island. */
     respawn(everyone) { void play(); setTimeout(() => input.press("KeyR"), 150); setTimeout(() => input.lift("KeyR"), everyone ? 2100 : 260); },
 }, new Booth(duckShape, stage.atlas.map, stage.atlas.bump));

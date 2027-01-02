@@ -34,8 +34,8 @@ export const MANIFEST = {
     drop: { volume: 0.25, copies: 2 },       // letting go
     coins: { volume: 0.5, copies: 3, pitch: [0.95, 1.2], gap: 0.16 }, // you earn DuckDollars
     purchase: { volume: 0.6, copies: 1, pitch: [1, 1] },              // and spend them
-    // KDE's Oxygen system sounds from 2008, all but the first at their own pitch. They are open source: see src/sfx/CREDITS.md
-    menu: { volume: 2.5, copies: 2, files: { "oxygen-message-contact-in": 1 }, pitch: [0.75, 1.35], gap: 0.1 }, // the pointer reaches a button in a menu, or clicks it
+    hover: { volume: 0.9, copies: 2, gap: 0.1 },  // the pointer reaches a button in a menu. A click is silent
+    // KDE's Oxygen system sounds from 2008, at their own pitch. They are open source: see src/sfx/CREDITS.md
     room_open: { volume: 0.55, copies: 1, files: { "oxygen-desktop-login-short": 1 }, pitch: [1, 1] },          // a room of your own is ready
     leave: { volume: 0.5, copies: 1, files: { "oxygen-desktop-logout": 1 }, pitch: [1, 1] },                    // back to the menu
     player_in: { volume: 0.8, copies: 2, files: { "oxygen-device-added": 1 }, pitch: [1, 1] },                  // somebody joins the room

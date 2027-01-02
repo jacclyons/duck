@@ -52,7 +52,9 @@ export class Ui implements Words {
     constructor(private readonly act: Actions, private readonly booth: Booth) {
         this.shop = new Shop(booth, () => act.bought()); $("#wallet").prepend(note()); this.count(0);
         wallet.changed = () => { this.shop.refresh(); $(".tile .money")?.replaceWith(price(wallet.dollars)); };
-        this.menu.addEventListener("pointerover", (e) => { if (e.pointerType === "touch") return; const b = (e.target as Element).closest("button"); if (b && !b.contains(e.relatedTarget as Node | null)) act.hover(); });
+        // A click can put a new button under a pointer that hasn't moved. That isn't a hover
+        let x = -1, y = -1; this.menu.addEventListener("pointerdown", (e) => { x = e.clientX; y = e.clientY; });
+        this.menu.addEventListener("pointerover", (e) => { if (e.pointerType === "touch" || (e.clientX === x && e.clientY === y)) return; const b = (e.target as Element).closest("button"); if (b && !b.contains(e.relatedTarget as Node | null)) act.hover(); });
         this.menu.addEventListener("click", (e) => { if ((e.target as Element).closest("button")) act.click(); });
     }
 

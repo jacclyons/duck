@@ -21,6 +21,7 @@ const apart = (list) => Math.min(...list.slice(1).map((h, i) => Math.abs(Math.lo
 
 const server = await serve(4191);
 async function part(name, run) {
+    if (process.argv[2] && !process.argv.slice(2).includes(name)) return; // node tests/sounds.mjs menu sea
     const browser = await launch();
     try { await run(browser); } catch (e) { results.push(`FAIL ${name} stopped: ${e.message.split("\n")[0]}`); } finally { await browser.close(); }
 }
@@ -40,13 +41,16 @@ try {
             await page.hover("text=Settings"); await wait(200);
             check("silent before the first click, as browsers want", (await heard(page)).length === 0, await heard(page));
             await page.click("text=Settings"); await wait(1200); await page.click(".back"); await wait(600);
-            const before = (await heard(page, "oxygen-message-contact-in")).length; let times = 0;
+            const before = (await heard(page)).length; let times = 0;
             for (let i = 0; i < 10; i++) for (const t of ["text=How to Play", "text=Settings"]) { await page.hover(t); times++; await wait(180); }
-            const dings = (await heard(page, "oxygen-message-contact-in")).slice(before), rates = dings.map((q) => round(q.rate));
-            check("one ding for each button reached", dings.length === times, { hovers: times, dings: dings.length });
-            check("every ding differs clearly from the last", apart(dings) > 0.14 && Math.min(...rates) >= 0.75 && Math.max(...rates) <= 1.35, rates);
-            const clicks = (await heard(page, "oxygen-message-contact-in")).length; await page.click("text=Settings"); await wait(500);
-            const click = (await heard(page, "oxygen-message-contact-in")).slice(clicks); check("a click dings once", click.length === 1, click.map((q) => Math.round(q.t - click[0].t)));
+            const hovers = tally((await heard(page)).slice(before));
+            check("one hover sound for each button reached", Object.keys(hovers).length === 1 && Object.entries(hovers)[0][0].startsWith("hover") && Object.values(hovers)[0] === times, { times, hovers });
+            const clicks = {}; let under = 0;
+            for (const t of ["Settings", "How to Play", "Shop", "New Game"]) {
+                await page.hover(`.tile >> text="${t}"`); await wait(400); const n = (await heard(page)).length, box = await page.locator(".tile", { hasText: t }).boundingBox(), at = [box.x + box.width / 2, box.y + box.height / 2];
+                await page.mouse.move(...at); await page.mouse.down(); await page.mouse.up(); await wait(900); clicks[t] = tally((await heard(page)).slice(n)); under += await page.evaluate((at) => document.elementFromPoint(...at)?.closest("button") ? 1 : 0, at); await page.click(".back"); await wait(500);
+            }
+            check("a click is silent, and so is a new button under a still pointer", under > 0 && Object.values(clicks).every((c) => !Object.keys(c).length), { under, clicks });
         }),
         part("blimp", async (browser) => {
             const page = await play(browser, "blimp"), quiet = (await heard(page)).length;
