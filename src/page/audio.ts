@@ -23,6 +23,8 @@ export const MANIFEST = {
     impact: { volume: 0.5, copies: 5, files: { "impact-1": 1.7, "impact-2": 1 }, pitch: [0.8, 1.25], prompt: true, gap: 0.07 }, // something loose hits something hard
     collapse: { volume: 0.65, copies: 3, files: { "building-collapse": 1 } },           // a building comes down
     npc_hit: { volume: 0.7, copies: 3, files: { "hit-other-duck": 1 }, prompt: true },  // a wandering duck is struck
+    hit: { volume: 0.75, copies: 2, files: { punch: 1 }, pitch: [0.85, 0.95] },         // something hits you, but not hard enough to knock you out
+    knocked_out: { volume: 1.3, copies: 1, files: { punch: 1 }, pitch: [0.82, 0.92] },  // a duck knocks you out
     jump: { volume: 0.35, copies: 2 },
     charge: { volume: 0.35, copies: 1, loop: [1.21, 1.46] }, // swells while a throw or a jump charges, then holds. It pulses, and both ends of the loop are in the quiet between two pulses
     land: { volume: 0.5, copies: 3, files: { "land-1": 1, "land-2": 1 } },              // a hard landing
@@ -41,7 +43,6 @@ export const MANIFEST = {
     player_in: { volume: 0.8, copies: 2, files: { "oxygen-device-added": 1 }, pitch: [1, 1] },                  // somebody joins the room
     player_out: { volume: 1.1, copies: 2, files: { "oxygen-service-logout": 1 }, pitch: [1, 1] },               // somebody leaves it
     knockout: { volume: 1.15, copies: 1, files: { "oxygen-outcome-success": 1 }, pitch: [1, 1], gap: 2 },       // you knock a duck out
-    knocked_out: { volume: 1, copies: 1, files: { "oxygen-dialog-error-critical": 1 }, pitch: [1, 1] },         // a duck knocks you out
     problem: { volume: 1.1, copies: 1, files: { "oxygen-message-connectivity-error-serious": 1 }, pitch: [1, 1] }, // a wrong code, a full room or a lost connection
     city_reset: { volume: 1, copies: 1, files: { "oxygen-trash-empty": 1 }, pitch: [1, 1] },                    // the city is rebuilt
 } satisfies Record<string, Entry>;

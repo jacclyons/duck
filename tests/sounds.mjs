@@ -1,4 +1,4 @@
-// Which sounds the page starts, at what pitch, and how loud the mix gets. Each part has its own browser, and they run side by side.
+// Which sounds the page starts, at what pitch, and how loud the mix gets. Each part has its own browser, and two run at a time. With all of them at once, a Mac got too busy and the pages timed out.
 import { key, launch, open, serve, wait } from "./lib.mjs";
 
 const errors = [], results = [];
@@ -20,10 +20,11 @@ const round = (v) => +v.toFixed(2), tally = (list) => list.reduce((n, h) => ({ .
 const apart = (list) => Math.min(...list.slice(1).map((h, i) => Math.abs(Math.log(h.rate / list[i].rate))));
 
 const server = await serve(4191);
+const waiting = []; let busyParts = 0;
 async function part(name, run) {
     if (process.argv[2] && !process.argv.slice(2).includes(name)) return; // node tests/sounds.mjs menu sea
-    const browser = await launch();
-    try { await run(browser); } catch (e) { results.push(`FAIL ${name} stopped: ${e.message.split("\n")[0]}`); } finally { await browser.close(); }
+    if (busyParts >= 2) await new Promise((go) => waiting.push(go)); else busyParts++; // one that ends hands its place to the next
+    try { const browser = await launch(); try { await run(browser); } finally { await browser.close(); } } catch (e) { results.push(`FAIL ${name} stopped: ${e.message.split("\n")[0]}`); } finally { const next = waiting.shift(); if (next) next(); else busyParts--; }
 }
 /** A game alone, with its sound on. */
 async function play(browser, name) {
@@ -81,7 +82,7 @@ try {
             // The knockouts are told to the page as the match tells it
             await page.evaluate(async () => { const { hooks } = await import("/src/match/hooks.ts"), me = window.mine(), duck = window.ducks().find((d) => d.npc), at = { x: 0, y: 1, z: 10 }; hooks.bonk(me.id, duck.id, "", "", true, at, 40); hooks.bonk(duck.id, me.id, "", me.tag, true, at, 40); });
             await key(page, "KeyR", 4500); await wait(500);
-            const told = (await heard(page, "oxygen-")).map((h) => h.name); check("knocking out, being knocked out, and a new city", told.join() === "oxygen-outcome-success,oxygen-dialog-error-critical,oxygen-trash-empty", told);
+            const told = (await heard(page)).map((h) => h.name).filter((n) => n?.startsWith("oxygen-") || n === "punch"); check("knocking out, being knocked out, and a new city", told.join() === "oxygen-outcome-success,punch,oxygen-trash-empty", told);
             const splashes = await heard(page, "splash"); check("a splash for each fall into the sea", splashes.length === 6 && splashes.every((h) => h.from > 0.1), splashes.map((h) => `${h.name} ${round(h.rate)} from ${round(h.from)}`));
             // What comes out of the music's filter: how much treble (2 to 8 kHz) and how much bass (60 to 400 Hz), in decibels
             await page.evaluate(() => { const a = window.effects.audio, m = (window.meter = new AnalyserNode(a.ctx, { fftSize: 4096, smoothingTimeConstant: 0 })); a.water.connect(m); a.playMusic(true); });
@@ -136,13 +137,35 @@ try {
         }),
         part("duck", async (browser) => {
             const page = await play(browser, "duck");
-            for (let i = 0; i < 6 && !(await heard(page, "hit-other-duck")).length; i++) {
-                const d = (await page.evaluate(() => window.ducks())).filter((x) => x.npc && x.at[1] < 2)[i];
+            // More than half of the throws miss, because the ducks walk on
+            for (let i = 0; i < 20 && !(await heard(page, "hit-other-duck")).length; i++) {
+                const d = (await page.evaluate(() => window.ducks())).filter((x) => x.npc && x.at[1] < 2)[i % 6];
                 await page.evaluate(([x, z]) => window.warp(x, 1.25, z), [d.at[0], d.at[2] + 7]); await wait(200); await page.evaluate(() => window.give(1)); await wait(450);
                 const now = (await page.evaluate((id) => window.ducks().find((x) => x.id === id), d.id)).at; await page.evaluate((p) => window.face(...p), now); await wait(50);
                 await page.mouse.down(); await wait(500); await page.mouse.up(); await wait(900);
             }
             const struck = await heard(page, "hit-other-duck"); check("a wandering duck is struck", struck.length > 0 && struck[0].from > 0.3, struck.slice(0, 2).map((h) => ({ rate: round(h.rate), from: round(h.from) })));
+        }),
+        part("hurt", async (browser) => {
+            // Ducks thrown at the player, gently and hard. KO_SPEED is 15
+            const page = await play(browser, "hurt");
+            await page.evaluate(async () => {
+                const { hooks } = await import("/src/match/hooks.ts"), audio = window.effects.audio, struck = hooks.struck, play = audio.play.bind(audio), log = (window.hits = []); let now = null;
+                audio.play = (name, o = {}) => { if (now && name === "hit") now.played.push(o.volume); play(name, o); };
+                hooks.struck = (at, speed, mine, npc) => { now = { speed, played: [] }; if (mine && !npc) log.push(now); struck(at, speed, mine, npc); now = null; };
+            });
+            for (const fast of [9, 11, 13, 15, 35, 40]) {
+                const d = (await page.evaluate(() => window.ducks())).filter((x) => x.npc && x.at[1] < 1.5 && Math.hypot(x.at[0], x.at[2] - 20) < 60)[0], n = await page.evaluate(() => window.hits.length);
+                for (let i = 0; i < 3 && (await page.evaluate(() => window.hits.length)) === n; i++) {
+                    await page.evaluate(([x, z]) => window.warp(x, 1.25, z), [d.at[0], d.at[2] + 4]); await wait(350);
+                    await page.evaluate(([id, fast]) => { const a = window.ducks().find((x) => x.id === id).at, b = window.mine().at, l = Math.hypot(b[0] - a[0], b[2] - a[2]); window.toss((b[0] - a[0]) / l * fast, 2, (b[2] - a[2]) / l * fast, id); }, [d.id, fast]); await wait(900);
+                    d.at = (await page.evaluate((id) => window.ducks().find((x) => x.id === id), d.id)).at;
+                }
+                await wait(900);
+            }
+            const hits = (await page.evaluate(() => window.hits)).map((h) => ({ speed: round(h.speed), played: h.played.map(round) })).sort((a, b) => a.speed - b.speed), weak = hits.filter((h) => h.speed <= 15), hard = hits.filter((h) => h.speed > 15);
+            check("a weak hit on the player is a soft punch, louder the harder it is", weak.length > 1 && weak.every((h, i) => h.played.length === 1 && h.played[0] <= 1 && (!i || h.played[0] >= weak[i - 1].played[0])), weak);
+            check("and one that knocks out isn't", hard.length > 0 && hard.every((h) => !h.played.length), hard); check("the punch is what plays", (await heard(page, "punch")).length === weak.length, (await heard(page, "punch")).map((h) => round(h.rate)));
         }),
     ]);
 } finally {

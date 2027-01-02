@@ -93,6 +93,7 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - The stick points in 24 directions. Every change goes to the other players and may make them play ticks again, and a thumb never rests still.
 - Big jump has its own button. On a keyboard it is Shift and Space together, but a thumb at the edge of the stick already sprints, so a jump at full speed would always have charged.
 - A finger that holds a button also looks around. Otherwise a throw couldn't be aimed while it charges, since that takes the same thumb.
+- The charge bar is at the bottom of the screen, because Jack found it in the way under the crosshair. On an upright phone the stick and the buttons meet there, so it goes just above them.
 - The page pauses when the phone goes to another app, which would otherwise leave a finger pressed down.
 - There is no service worker, so the game doesn't open without the internet. A saved old build couldn't join a room of a new one.
 - The status bar of the Home Screen app is `default`. With `black-translucent`, iOS 26.5 left a strip of 59 points empty at the bottom when held upright. On its side there is no status bar either way. iOS stores this with the icon, so a change only shows after the icon is added again.
@@ -113,6 +114,7 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **Reaching a button in the menu plays `hover.m4a`, and a click is silent.** Jack picked the sound and had the quack taken out. It doesn't play when a click puts a new button under a still pointer. An Oxygen ding did both jobs before, and `oxygen-message-contact-in.wav` is still there.
 - **The menu and room sounds are KDE's Oxygen set**, from 2008 like the look of the menu. They replaced Windows XP's own, which aren't free to publish.
 - **No "bruh" when a player is hit or thrown.** The brief asked for it, and Jack had it taken out.
+- **Being knocked out plays a low punch, not a chime.** The Oxygen error sound before it jumped up an octave, and Jack found it too happy. `oxygen-dialog-error-critical.mp3` is still there. A hit too weak to knock a player out plays the same punch for them, softer, and louder the harder it was.
 - **Under water the music goes through a low-pass filter at 500 Hz**, when the camera is under and not when the duck is, so it fits what's on the screen. Treble drops by 18 dB and the whole track by 3, which a phone's speaker can still play. It also slows to 85%, and its pitch sinks with it. The other sounds stay clear.
 - **Browsers keep the page silent** until the first click.
 

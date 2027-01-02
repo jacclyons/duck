@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Style } from "../match/city.js";
 import type { Duck } from "../match/duck.js";
 import { hooks } from "../match/hooks.js";
-import { DUCK_HEIGHT, RAGDOLL, WATER_Y } from "../match/tuning.js";
+import { DUCK_HEIGHT, KO_SPEED, RAGDOLL, WATER_Y } from "../match/tuning.js";
 import { lookOf } from "./art/buildings.js";
 import { bedAt } from "./art/land.js";
 import type { Audio } from "./audio.js";
@@ -112,7 +112,7 @@ export class Effects {
         h.splat = (at) => { audio.play("land", { at, volume: 0.5, rate: 1.5 }); this.puff(at, 16, 0.5, 6, 0.55, 0.7, 0.6, WHITE); this.bits(Bit.Brick, Math.round(14 * this.budget), at, 0.5, { x: 0, y: 1, z: 0 }, 6, 0.2, WHITE); };
         h.splash = (at, mine) => { audio.play("splash", mine ? {} : { at }); this.drip(at, 60, 7, 0.3, 11); this.puff({ x: at.x, y: at.y + 0.3, z: at.z }, 10, 1, 4, 1.3, 0.8, 0.6, [C("#ffffff"), C("#e0faff")]); this.bubble({ x: at.x, y: Math.min(at.y, WATER_Y) - 1.2, z: at.z }, 46, 1.3, 5); if (mine) feel.hit(0.25); };
         h.struck = (at, speed, mine, npc) => {
-            if (npc) audio.play("npc_hit", { at }); if (speed < 4) return;
+            if (npc) audio.play("npc_hit", { at }); else if (mine && speed <= KO_SPEED) audio.play("hit", { volume: 0.4 + 0.6 * speed / KO_SPEED }); if (speed < 4) return; // a knockout has its own, in bonk
             for (let i = 0; i < Math.min(26, 6 + speed * 0.5); i++) { this.v.set(rnd() - 0.5, rnd() - 0.2, rnd() - 0.5).normalize(); this.stars.add({ at: this.a.set(at.x, at.y, at.z), v: this.v.multiplyScalar(4 + rnd() * speed * 0.35), color: pick(GOLD), size: 0.35 + rnd() * 0.6, grow: 0, life: 0.4 + rnd() * 0.4, drag: 2.4, fall: 5, alpha: 1 }); }
             this.puff(at, 7, 0.4, 5, 0.8, 0.5, 1, [C("#ffffff"), C("#fff0b8")]); if (mine) feel.hit(Math.min(0.6, speed * 0.02));
         };
