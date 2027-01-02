@@ -10,7 +10,7 @@ import { Land, MapId } from "./land.js";
 import { Prop } from "./prop.js";
 import { Rules } from "./rules.js";
 import { Thing } from "./thing.js";
-import { BURN_FALL, BURN_FALL_MAX, CELL, CHARRED, IGNITE_SPEED, L_BUILDING, L_DUCK, L_GROUND, RAGDOLL, STOREY, WATER_Y } from "./tuning.js";
+import { BURN_FALL, BURN_FALL_MAX, CELL, CHARRED, IGNITE_SPEED, L_BUILDING, L_DUCK, L_GROUND, PAY_BALLOON, PAY_BLIMP, RAGDOLL, STOREY, WATER_Y } from "./tuning.js";
 
 /** The blimp or a hot-air balloon. It flies its round until something thrown hits it, and then comes down in flames. */
 export class Aircraft extends Simulated {
@@ -150,6 +150,7 @@ export class Aircraft extends Simulated {
         if (thrower === null) return;
         const id: i32 = thrower.id, name = thrower.tag, blimp = this.blimp;
         View({ verified: true }, () => hooks.downed(id, name, blimp));
+        Duck.pay(by, blimp ? PAY_BLIMP : PAY_BALLOON, at);
     }
 
     /** It blows up. What it fell on breaks, and everything around is thrown away from it. */

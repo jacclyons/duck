@@ -12,7 +12,7 @@ import { Thing } from "./thing.js";
 import {
     AIR_JUMP_TICKS, AWAY_TICKS, BREAK_KEEP, BREAK_SPEED, CHARGE_TICKS, CRACK_SPEED, DIVE_PITCH, DUCK_HEIGHT, DUCK_RADIUS, FIRST_Y, FIRST_Z, FLOAT, GRAB_RANGE, HELD,
     HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX, HOLD_MAX_SPEED, HOLD_MIN, HOLD_RATE, HOLD_RISE, HOLD_RISE_PLAYER, ICE_GRIP, JUMP, KO_SPEED, L_BUILDING, L_DUCK, L_GROUND, L_PROP,
-    LAUNCH_DECAY, LAUNCH_LANDING, PITCH_LIMIT, PIVOT_Y, RAGDOLL, RAGDOLL_BOUNCE, RAGDOLL_DRAG, RAGDOLL_SLOW, RAGDOLL_TICKS, RESET_TICKS,
+    LAUNCH_DECAY, LAUNCH_LANDING, PAY_AGAIN, PAY_NPC, PAY_PLAYER, PITCH_LIMIT, PIVOT_Y, RAGDOLL, RAGDOLL_BOUNCE, RAGDOLL_DRAG, RAGDOLL_SLOW, RAGDOLL_TICKS, RESET_TICKS,
     SEABED, SPRINT, SWEEP_SPEED, SWIM, SWIM_GRIP, SWIM_HOP, SWIM_SPRINT, SWIM_UP, TELEJUMP_FORWARD, TELEJUMP_MAX, TELEJUMP_MIN, TELEJUMP_UP, THIRD_Y, THIRD_Z, THROW_CONVERGES, THROW_MAX,
     THROW_MIN, WALK, WALKING, WATER_Y, WHEEL_STEP,
 } from "./tuning.js";
@@ -68,6 +68,16 @@ export class Duck extends Thing {
     emoteTick: i32 = 0;
     /** The speed of the blimp or balloon it stands on, which it keeps in a jump from there. */
     ride = Vec3.zero;
+    /** What it wears from the shop, as ids of page/catalog.ts, or 0. It changes nothing but how the duck looks. */
+    hat: i32 = 0;
+    face: i32 = 0;
+    neck: i32 = 0;
+    back: i32 = 0;
+    paint: i32 = 0;
+    trail: i32 = 0;
+    burst: i32 = 0;
+    /** When obliterating it last paid somebody. */
+    paidAt: i32 = -1000;
 
     // The city's ducks
     way = Vec3.forward;
@@ -89,6 +99,14 @@ export class Duck extends Thing {
         return null;
     }
 
+    /** Pays a player for what they did here. Their own page keeps the money, because it has to outlive the match. */
+    static pay(to: PlayerID, amount: i32, at: Vec3) {
+        const duck = Duck.ofPlayer(to);
+        if (duck === null || amount <= 0) return;
+        const id: i32 = duck.id;
+        View({ verified: true }, () => hooks.paid(id, amount, at));
+    }
+
     /** True if a player is near this place, or faces it. */
     static seenByAny(at: Vec3): boolean {
         for (const d of Duck.findAll()) {
@@ -103,6 +121,17 @@ export class Duck extends Thing {
         const text = name.trim();
         if (text.length === 0) return;
         this.tag = text.slice(0, 24);
+    }
+
+    /** Puts on what the player picked in the shop. */
+    @command @withOwnership wear(hat: i32, face: i32, neck: i32, back: i32, paint: i32, trail: i32, burst: i32) {
+        this.hat = hat;
+        this.face = face;
+        this.neck = neck;
+        this.back = back;
+        this.paint = paint;
+        this.trail = trail;
+        this.burst = burst;
     }
 
     /** For the tests and the console: puts this duck somewhere. */
@@ -689,6 +718,10 @@ export class Duck extends Thing {
         const thrower = Duck.ofPlayer(by), ko = hard > KO_SPEED;
         if (thrower === null || thrower === this) return;
         if (!this.npc && !Rules.counts(thrower.seat, this.seat)) return;
+        if (ko && Match.tick - this.paidAt >= PAY_AGAIN) {
+            this.paidAt = Match.tick;
+            Duck.pay(by, this.npc ? PAY_NPC : PAY_PLAYER, at);
+        }
         const victim: i32 = this.id, attacker: i32 = thrower.id;
         const byName = thrower.tag, name = this.npc ? "" : this.tag;
         View({ verified: true }, () => hooks.bonk(attacker, victim, byName, name, ko, at, hard));

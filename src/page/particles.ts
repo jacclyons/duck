@@ -5,8 +5,10 @@ import { bedAt } from "./art/land.js";
 import { SUN } from "./art/sky.js";
 
 /** What a puff looks like. */
-export const enum Look { Dust, Spark, Drop, Star, Bubble, Fire }
-export interface Puff { at: THREE.Vector3; v: THREE.Vector3; color: THREE.Color; size: number; grow: number; life: number; drag: number; fall: number; alpha: number }
+export const enum Look { Dust, Spark, Drop, Star, Bubble, Fire, Shape }
+/** What each puff of Look.Shape is cut out as. */
+export const enum Shape { Heart, Feather, Bill, Confetti, Star, Soap }
+export interface Puff { at: THREE.Vector3; v: THREE.Vector3; color: THREE.Color; size: number; grow: number; life: number; drag: number; fall: number; alpha: number; shape?: Shape }
 
 /** Billboards that the graphics card moves by itself. Each is written once, when it is born. */
 export class Particles {
@@ -20,18 +22,19 @@ export class Particles {
         for (let i = 0; i < max; i++) this.birth.setW(i, -999);
         g.setAttribute("aBirth", this.birth); g.setAttribute("aVel", this.vel); g.setAttribute("aHue", this.hue); g.setAttribute("aMore", this.more);
         const m = new THREE.ShaderMaterial({
-            uniforms: { uTime: this.time, uSun: { value: SUN } }, transparent: true, depthWrite: false, blending: look === Look.Spark || look === Look.Star ? THREE.AdditiveBlending : THREE.NormalBlending,
+            uniforms: { uTime: this.time, uSun: { value: SUN } }, transparent: true, depthWrite: false, side: look === Look.Shape ? THREE.DoubleSide : THREE.FrontSide, blending: look === Look.Spark || look === Look.Star ? THREE.AdditiveBlending : THREE.NormalBlending,
             vertexShader: `attribute vec4 aBirth, aVel, aHue, aMore; uniform float uTime; uniform vec3 uSun; varying vec2 vUv; varying vec4 vHue; varying float vAge, vSeed; varying vec3 vSun;
-                void main(){ float t = uTime - aBirth.w, life = aMore.x; vAge = t/life; vUv = uv*2.0-1.0; vHue = aHue; vSeed = fract(sin(dot(aBirth.xyz, vec3(12.9,78.2,37.7)))*43758.5);
+                void main(){ float t = uTime - aBirth.w, life = aMore.x; vAge = t/life; vUv = uv*2.0-1.0; vHue = aHue; vSeed = fract(sin(dot(aBirth.xyz + aVel.xyz, vec3(12.9,78.2,37.7)))*43758.5);
                     if (t < 0.0 || t >= life) { gl_Position = vec4(0.0,0.0,2.0,1.0); return; }
                     float k = max(aVel.w, 0.001); vec3 p = aBirth.xyz + aVel.xyz*(1.0-exp(-k*t))/k; p.y -= 0.5*aMore.w*t*t; ${look === Look.Bubble ? `if (p.y > ${(WATER_Y - 0.05).toFixed(2)}) { gl_Position = vec4(0.0,0.0,2.0,1.0); return; } p.xz += sin(t*5.0 + vSeed*40.0)*0.06;` : "p.y = max(p.y, 0.04);"}
                     float size = aMore.y*(1.0 + aMore.z*(1.0-exp(-3.0*vAge))); vec4 v = viewMatrix*vec4(p,1.0); vSun = normalize(mat3(viewMatrix)*uSun);
                     ${look === Look.Drop || look === Look.Star || look === Look.Bubble ? "" : "float r = vSeed*6.283 + (vSeed-0.5)*t*1.6; vec2 q = mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy;"}
+                    ${look === Look.Shape ? "float k2 = floor(vHue.a*0.5); if (k2 == 5.0) q = position.xy; else if (k2 == 0.0) { r = (vSeed - 0.5)*0.9 + sin(t*3.0 + vSeed*9.0)*0.2; q = mat2(cos(r),-sin(r),sin(r),cos(r))*position.xy; } else if (k2 < 3.5) { r = vSeed*6.283 + sin(t*2.2 + vSeed*20.0)*0.9; q = mat2(cos(r),-sin(r),sin(r),cos(r))*(position.xy*vec2(1.0, cos(t*(k2 == 3.0 ? 11.0 : 4.5) + vSeed*30.0))); }" : ""}
                     v.xy += ${look === Look.Drop || look === Look.Star || look === Look.Bubble ? "position.xy" : "q"}*size; gl_Position = projectionMatrix*v; }`,
             fragmentShader: `varying vec2 vUv; varying vec4 vHue; varying float vAge, vSeed; varying vec3 vSun;
                 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
                 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
-                void main(){ float d = length(vUv), a; vec3 c = vHue.rgb; if (d > 1.0) discard;
+                void main(){ float d = length(vUv), a; vec3 c = vHue.rgb; ${look === Look.Shape ? "" : "if (d > 1.0) discard;"}
                 ${look === Look.Dust ? `float n = noise(vUv*2.3 + vSeed*40.0)*0.65 + noise(vUv*5.1 + vSeed*90.0)*0.35; float body = 1.0 - d*d;
                     a = smoothstep(0.10, 0.52, body*(0.55 + n*0.75) - vAge*0.34); vec3 nn = normalize(vec3(vUv*0.9 + (n-0.5)*0.9, sqrt(max(0.05, body))));
                     c *= mix(vec3(0.70,0.80,0.92), vec3(1.05,1.02,0.96), smoothstep(-0.35, 0.85, dot(nn, vSun))); a *= (1.0 - smoothstep(0.45, 1.0, vAge)) * smoothstep(0.0, 0.04, vAge);` : ""}
@@ -41,7 +44,14 @@ export class Particles {
                 ${look === Look.Star ? `vec2 u = abs(vUv); float s = max(0.0, 1.0 - u.x*9.0*(0.15+u.y)) * (1.0-u.y) + max(0.0, 1.0 - u.y*9.0*(0.15+u.x))*(1.0-u.x); float tw = 0.5 + 0.5*sin(vAge*40.0 + vSeed*60.0); a = s*tw*(1.0-vAge); c += s*0.4;` : ""}
                 ${look === Look.Bubble ? `a = smoothstep(0.5, 0.92, d)*(1.0 - smoothstep(0.92, 1.0, d))*0.8 + smoothstep(0.3, 0.05, length(vUv - vec2(-0.35, 0.4)))*0.95 + 0.10; a *= 1.0 - smoothstep(0.75, 1.0, vAge);` : ""}
                 ${look === Look.Drop ? `float rim = smoothstep(0.45, 0.95, d); a = (0.42 + rim*0.5)*(1.0 - smoothstep(0.7, 1.0, vAge))*(1.0-smoothstep(0.94,1.0,d)); c = mix(c, vec3(1.0), smoothstep(0.34, 0.1, length(vUv - vec2(-0.3, 0.4)))); ` : ""}
-                gl_FragColor = vec4(c, a*vHue.a); if (gl_FragColor.a < 0.004) discard;
+                ${look === Look.Shape ? `float k = floor(vHue.a*0.5), al = vHue.a - 2.0*k; vec2 p = vUv; a = 0.0;
+                    if (k == 0.0) { vec2 h = p*1.22 + vec2(0.0, 0.12); float f = h.x*h.x + h.y*h.y - 1.0; a = 1.0 - smoothstep(-0.03, 0.03, f*f*f - h.x*h.x*h.y*h.y*h.y); c += 0.35*smoothstep(0.34, 0.05, length(p - vec2(-0.36, 0.36))); }
+                    else if (k == 1.0) { float w = 0.36*(1.0 - p.x*p.x)*(1.0 - p.x*0.45); a = 1.0 - smoothstep(w - 0.05, w, abs(p.y) + 0.03*sin(p.x*26.0 - abs(p.y)*12.0)); c *= 0.84 + 0.16*smoothstep(0.0, 0.09, abs(p.y)); }
+                    else if (k == 2.0) { vec2 b = abs(p)/vec2(1.0, 0.56); float e = max(b.x, b.y); a = 1.0 - smoothstep(0.96, 1.0, e); float in1 = 1.0 - smoothstep(0.78, 0.83, max(b.x + 0.06, b.y)); c = mix(c, vec3(0.42, 0.82, 0.38), in1); c = mix(c, vHue.rgb, 1.0 - smoothstep(0.35, 0.38, d)); c = mix(c, vec3(1.0, 0.55, 0.0), 1.0 - smoothstep(0.23, 0.26, d)); }
+                    else if (k == 3.0) a = step(abs(p.x), 0.5)*step(abs(p.y), 0.85);
+                    else if (k == 4.0) { float m = abs(mod(atan(p.x, p.y) + 0.62832, 1.25664) - 0.62832), R = 0.5*0.5878/(sin(m) + 0.5*sin(0.62832 - m)); a = 1.0 - smoothstep(R - 0.05, R, d); c += 0.25*(1.0 - d); }
+                    else { a = (smoothstep(0.55, 0.93, d)*0.75 + 0.14)*(1.0 - smoothstep(0.94, 1.0, d)) + smoothstep(0.26, 0.05, length(p - vec2(-0.38, 0.42))); c = mix(c, 0.6 + 0.4*cos(6.283*(p.y*0.5 + vSeed + vec3(0.0, 0.33, 0.67))), 0.55*smoothstep(0.4, 0.9, d)); }
+                    a *= al*(1.0 - smoothstep(0.72, 1.0, vAge)); gl_FragColor = vec4(c, a);` : "gl_FragColor = vec4(c, a*vHue.a);"} if (gl_FragColor.a < 0.004) discard;
                 #include <colorspace_fragment>
                 }`,
         });
@@ -51,7 +61,7 @@ export class Particles {
     add(p: Puff, delay = 0) {
         const i = this.next; this.next = (i + 1) % this.max; this.written++;
         this.birth.setXYZW(i, p.at.x, p.at.y, p.at.z, this.time.value + delay); this.vel.setXYZW(i, p.v.x, p.v.y, p.v.z, p.drag);
-        this.hue.setXYZW(i, p.color.r, p.color.g, p.color.b, p.alpha); this.more.setXYZW(i, p.life, p.size, p.grow, p.fall);
+        this.hue.setXYZW(i, p.color.r, p.color.g, p.color.b, p.alpha + (p.shape ?? 0) * 2); this.more.setXYZW(i, p.life, p.size, p.grow, p.fall);
     }
     tick(t: number) {
         this.time.value = t;
@@ -141,7 +151,10 @@ export class Ribbons {
             vertexShader: "attribute vec4 aInfo; varying vec4 vInfo; void main(){ vInfo = aInfo; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0); }",
             fragmentShader: `varying vec4 vInfo; uniform float uTime; void main(){ float e = 1.0 - abs(vInfo.x); float flow = 0.72 + 0.28*sin(vInfo.y*9.0 - uTime*11.0);
                 // The edge of a triangle can come out a little below zero, and a power of that is black
-                e = max(e, 0.0); vec3 c = mix(vec3(0.03,0.48,1.0), vec3(1.25,1.5,1.6), smoothstep(0.35, 0.85, e)); float a = smoothstep(0.0, 0.5, e)*vInfo.z*mix(1.0, flow, vInfo.w); gl_FragColor = vec4(c, a);
+                e = max(e, 0.0); vec3 c = mix(vec3(0.03,0.48,1.0), vec3(1.25,1.5,1.6), smoothstep(0.35, 0.85, e)); float a = smoothstep(0.0, 0.5, e)*vInfo.z*mix(1.0, flow, min(vInfo.w, 1.0));
+                // A flow of 2 is a rainbow
+                if (vInfo.w > 1.5) { float b = floor(clamp(vInfo.x*0.5 + 0.5, 0.0, 0.999)*6.0); c = b < 1.0 ? vec3(0.9,0.05,0.09) : b < 2.0 ? vec3(1.0,0.32,0.02) : b < 3.0 ? vec3(1.0,0.72,0.04) : b < 4.0 ? vec3(0.1,0.64,0.1) : b < 5.0 ? vec3(0.04,0.38,1.0) : vec3(0.38,0.12,1.0); a = vInfo.z*smoothstep(0.0, 0.06, e); }
+                gl_FragColor = vec4(c, a);
                 #include <colorspace_fragment>
                 }`,
         }));

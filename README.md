@@ -49,6 +49,27 @@ Without a key the game still works online, with codes and links only.
 
 A blimp flies over every map, and hot-air balloons over the first two. You can stand on them. Throw something at one and it comes down burning, and blows up where it lands. Rebuilding the map brings them back.
 
+## DuckDollars and the shop
+
+Wrecking things earns DuckDollars:
+
+| What you do | DuckDollars |
+|---|---|
+| Break a piece of a building, or make it fall | 1 each. A tower that comes down brings a few hundred |
+| Tear a tree or a lamp post loose with a throw | 5 |
+| Obliterate one of the city's ducks | 25 |
+| Obliterate a player | 100 |
+| Bring down a balloon | 150 |
+| Bring down the blimp | 300 |
+
+A bonk pays nothing, and the same duck only pays again after 3 seconds.
+
+The **Shop** is on the first screen and in the pause menu. It sells hats, faces, necks, backs, paint, trails and knockouts, which go off where you obliterate somebody. Pick something to see it on your duck, and drag the duck to turn it. Everyone in the room sees what you wear. None of it changes how you play.
+
+Your money and your things stay in the browser you play in, because nobody signs in. Another browser, another device or the Home Screen app each has its own, and clearing the site's data clears them.
+
+To add something to the shop, give it a new number, a name and a price in `src/page/catalog.ts` and a shape in `src/page/art/outfits.ts`. Never change or reuse a number, because players' browsers remember what they bought by it. What everything pays is in `src/match/tuning.ts`. The DuckDollar sign is `src/page/art/duckdollar.svg`. `node tests/shop.mjs` checks the money and the shop.
+
 ## Controls
 
 | Input | Action |
@@ -105,6 +126,7 @@ A sound can also list `files` of any name, and then it plays one of them at rand
 - `src/page`: what one player sees and hears. `art/themes.ts` holds the light, sky and water of each map.
 - `public/maps`: the menu's pictures of the maps. `node tests/map-pictures.mjs` takes them again after a map changes.
 - `src/game`: written by the build. Don't edit it.
+- `src/page/shop.ts`, `booth.ts` and `wallet.ts`: the shop, the duck in it, and the money. `outfits.ts` and `flair.ts` draw what ducks wear and leave behind.
 - `src/page/rooms.ts`: the list of open rooms. `tests/lobbies.ts` stands in for PurrNet's service on your own computer.
 - `src/page/touch.ts`: the controls on a touch screen. `public/manifest.json` and `public/icons` are for the Home Screen. `node tests/phone.mjs` plays with fingers.
 - `tests`: scripts that play the game in Chrome, such as `node tests/destruction.mjs`. Each starts and stops its own server.

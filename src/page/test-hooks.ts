@@ -13,14 +13,15 @@ import type { PlayerInput } from "./input.js";
 
 export function installTestHooks(sim: Simulation, input: PlayerInput, times: number[], pick: (map: number) => void) {
     const mine = () => sim.entities(Duck).find((d) => d.isOwner && !d.npc);
+    const worn = (d: Duck) => [d.hat, d.face, d.neck, d.back, d.paint, d.trail, d.burst];
     const v = (p: { x: number; y: number; z: number }) => [p.x, p.y, p.z] as const;
     Object.assign(window, {
         sim, input,
         mine: () => {
             const d = mine();
-            return d && { id: d.id, at: v(d.position), state: d.state, grounded: d.grounded, swimming: d.swimming, airTicks: d.airTicks, hold: d.hold !== null, aim: d.aim !== null, charge: d.charge, tag: d.tag, seat: d.seat, pre: v(d.pre), holder: d.holder, emote: d.emote, holdDistance: d.holdDistance };
+            return d && { id: d.id, at: v(d.position), state: d.state, grounded: d.grounded, swimming: d.swimming, airTicks: d.airTicks, hold: d.hold !== null, aim: d.aim !== null, charge: d.charge, tag: d.tag, seat: d.seat, pre: v(d.pre), holder: d.holder, emote: d.emote, holdDistance: d.holdDistance, worn: worn(d) };
         },
-        ducks: () => sim.entities(Duck).map((d) => ({ id: d.id, npc: d.npc, seat: d.seat, at: v(d.position), state: d.state, swimming: d.swimming, holder: d.holder, tag: d.tag, mine: d.isOwner && !d.npc, pre: v(d.pre), hold: d.hold !== null })),
+        ducks: () => sim.entities(Duck).map((d) => ({ id: d.id, npc: d.npc, seat: d.seat, at: v(d.position), state: d.state, swimming: d.swimming, holder: d.holder, tag: d.tag, worn: worn(d), mine: d.isOwner && !d.npc, pre: v(d.pre), hold: d.hold !== null })),
         props: () => sim.entities(Prop).map((p) => ({ kind: p.kind, at: v(p.position), home: v(p.home), rooted: p.rooted, extra: p.extra, size: v(p.size), turn: [p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w], holder: p.holder, pre: v(p.pre), moving: p.moving, fading: p.fading, ground: bedAt(p.position.x, p.position.z) })),
         buildings: () => sim.entities(Building).map((b) => ({ id: b.id, at: v(b.position), n: [b.nx, b.ny, b.nz], style: b.style, broken: [...b.broken], cracked: [...b.cracked], version: b.version })),
         counts: () => ({ chunks: sim.entities(ChunkE).length, sections: sim.entities(SectionE).length, props: sim.entities(Prop).length, extras: sim.entities(Prop).filter((p) => p.extra).length, awake: sim.entities(Prop).filter((p) => p.moving).length, buildings: sim.entities(Building).length }),

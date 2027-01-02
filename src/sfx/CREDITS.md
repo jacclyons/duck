@@ -13,6 +13,7 @@ All of these are CC0 (public domain), so the game can use them without naming an
 | `drop.wav` | [Interface Sounds by Kenney](https://kenney.nl/assets/interface-sounds), from [this copy on GitHub](https://github.com/Calinou/kenney-interface-sounds) | `minimize_008.wav` |
 | `ignite.mp3` | [Gasoline catching fire 1, BigSoundBank](https://bigsoundbank.com/gasoline-catching-fire-1-s1340.html) | `1340.mp3` |
 | `boom.wav`, `blast.wav` | [Sci-Fi Sounds by Kenney](https://kenney.nl/assets/sci-fi-sounds), from [this copy on GitHub](https://github.com/Boyquotes/kenney-sci-fi-sounds-for-godot) | `low_frequency_explosion_000.ogg`, `explosion_crunch_004.ogg` |
+| `coins.wav`, `purchase.wav` | [RPG Audio by Kenney](https://kenney.nl/assets/rpg-audio), from [this copy on GitHub](https://github.com/Boyquotes/kenney-rpg-audio-for-godot) | `handle_coins_2.ogg`, `handle_coins.ogg` |
 
 The OGG files were saved as WAV, because older versions of Safari can't play OGG. Nothing else about them was changed. `ignite.mp3` is the first 6.5 seconds of its original in mono, compressed so that the burning after the first whoosh is loud enough to hear, and faded out.
 

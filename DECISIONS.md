@@ -74,6 +74,19 @@ Measured on a MacBook Pro (M4 Pro), in Chrome, with every browser on the same ma
 - **Nobody signs in.** The service wants to know who asks, so the page makes a random number once and keeps it in the browser.
 - **A full room and a wrong code have the same reason** in Cheetah ("failed"), so the page tells them apart by the sentence that comes with it.
 
+## DuckDollars and the shop
+
+- **The match says what was earned, and the page keeps it.** `Duck.pay` tells the page once the server has confirmed the tick (`View({ verified: true })`), so a guess that turns out wrong never pays. The balance can't be in the match, because every room is a new one.
+- **The wallet is in the browser's storage**, since nobody signs in. A player can change it there and give themselves everything. That harms nobody, as nothing in the shop changes the game. Real accounts would need a server.
+- **Each window reads the wallet again before it changes it**, so two open windows don't undo each other.
+- **What a duck wears is in the match**, as seven numbers. That way somebody who joins later sees it too. The page sends it whenever it differs from the wallet, as it does with the name. A changed page could send any number, so the others only draw an item in the place it is sold for, and skip numbers they don't know.
+- **Only an obliteration pays, not a bonk**, and the same duck pays at most every 3 s (`PAY_AGAIN`). Otherwise a friend standing still would be the best income.
+- **A tree or lamp pulled up by hand pays nothing.** It has to be torn loose by a throw.
+- **Prices go from 200 to 12,000.** Throwing at one 17-storey tower for 42 s earned 510, of which 433 came from its collapse, and at a small house 177. So the first hat takes a minute or less, and the crown about a quarter of an hour.
+- **The shop draws with its own renderer.** The game keeps running behind it, and its canvas can't be in two places. It draws only while the shop is open.
+- **All items share one material**, which takes what a surface is made of (plastic, metal, glowing, cloth, glossy) from each vertex. Each piece is one mesh, drawn only on ducks that wear it. Paint is a pattern in the ducks' own shader, so eight painted ducks are still one draw call.
+- **Your own hat isn't in your view in first person**, but it is in your shadow.
+
 ## Phones
 
 - The buttons on the screen press the same keys as a keyboard, through `PlayerInput`. The match has no idea who plays on a phone, so phones and computers play together.

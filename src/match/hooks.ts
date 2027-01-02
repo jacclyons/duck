@@ -26,5 +26,7 @@ export const hooks = {
     struck(_at: Vec3, _speed: number, _mine: boolean, _npc: boolean): void {},
     /** Confirmed only. */
     bonk(_by: number, _victim: number, _byName: string, _victimName: string, _ko: boolean, _at: Vec3, _speed: number): void {},
+    /** A player earned DuckDollars for what happened here. Confirmed only, so that nobody is paid for a guess. */
+    paid(_to: number, _amount: number, _at: Vec3): void {},
     worldReset(_name: string): void {},
 };

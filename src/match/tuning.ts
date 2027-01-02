@@ -99,6 +99,18 @@ export const BURN_FALL_MAX = 20;
 /** The style of rubble that burned. The others are the styles of buildings. */
 export const CHARRED = 7;
 
+/** What a player earns, in DuckDollars. First, for each cell of a building that breaks or falls. */
+export const PAY_CELL = 1;
+/** For a tree, a lamp post or anything else that stood firm and was torn loose. */
+export const PAY_ROOT = 5;
+/** For obliterating one of the city's ducks, or a player. */
+export const PAY_NPC = 25;
+export const PAY_PLAYER = 100;
+export const PAY_BALLOON = 150;
+export const PAY_BLIMP = 300;
+/** The same duck only pays again after this long. */
+export const PAY_AGAIN = 180;
+
 export const WALKING = 0;
 export const RAGDOLL = 1;
 export const HELD = 2;

@@ -1,4 +1,5 @@
 // A full room of eight, all running, looking around, grabbing and throwing. One draws at 1080p and is measured; the rest play without drawing.
+// Everyone wears something in every place the shop sells for. `node tests/eight.mjs plain` leaves them bare, to compare.
 import { launch, open, serve, stats, wait } from "./lib.mjs";
 const N = +(process.env.PLAYERS ?? 8), errors = [], server = await serve(4195), browsers = await Promise.all(Array.from({ length: N }, launch));
 try {
@@ -11,6 +12,10 @@ try {
     // The engine's own counters: ticks run again a second, and how far ahead of the confirmed tick it guesses
     await host.evaluate(() => { window.net = []; const at = { verified: 16, predicted: 20, delay: 24, resyncs: 28, resends: 32, again: 388, ahead: 404 }; const f = () => { const b = window.sim.page?.host.status(); if (b) { const v = new DataView(b.buffer, b.byteOffset, b.byteLength); window.net.push({ predicted: v.getUint32(at.predicted, true), lead: v.getUint32(at.predicted, true) - v.getUint32(at.verified, true), delay: v.getUint32(at.delay, true), again: v.getUint32(at.again, true), resends: v.getUint32(at.resends, true), ping: window.sim.status.ping }); } requestAnimationFrame(f); }; f(); });
     const net = async () => { const n = await host.evaluate(() => window.net.splice(0)); const avg = (k) => +(n.reduce((a, b) => a + b[k], 0) / Math.max(1, n.length)).toFixed(1); return n.length ? `${((n.at(-1).again - n[0].again) / Math.max(1, n.at(-1).predicted - n[0].predicted)).toFixed(2)} ticks run again for each new one, lead ${avg("lead")} (max ${Math.max(...n.map((x) => x.lead))}) ticks, delay ${avg("delay")}, resends ${n.at(-1).resends}, ping ${avg("ping")}` : "no counters"; };
+    if (!process.argv.includes("plain")) {
+        await Promise.all(all.map((p, i) => p.evaluate(async (i) => { const { wallet } = await import("/src/page/wallet.ts"), { ITEMS, SLOTS } = await import("/src/page/catalog.ts"); for (const [slot] of SLOTS) { const of = ITEMS.filter((x) => x.slot === slot), it = of[(of.length - 1 - i + of.length * 8) % of.length]; wallet.earn(it.price); wallet.buy(it); } }, i)));
+        await host.waitForFunction((n) => window.ducks().filter((d) => !d.npc && Object.values(d.worn).filter((x) => x > 0).length === 7).length === n, N, { timeout: 8000 }); console.log("ok   all of them are dressed");
+    }
     const measure = async (name, run) => { await host.evaluate(() => { window.takeTimes(); window.gaps.length = 0; window.net.length = 0; }); await run(); const r = await host.evaluate(() => ({ t: window.takeTimes(), g: window.gaps.slice(1), c: window.counts() })); const t = stats(r.t), g = stats(r.g); console.log("  ", await net()); console.log(`${name}: match avg ${t.avg} p95 ${t.p95} max ${t.max} ms, ${(1000 / g.avg).toFixed(0)} fps, frame p95 ${g.p95} max ${g.max}, moving ${r.c.awake}`); };
     const roam = async (p, i, ms, wreck) => {
         const end = Date.now() + ms; let n = i; await p.evaluate(([i]) => window.warp(Math.sin(i) * 26, 1.3, 20 + Math.cos(i) * 14), [i]); await wait(100);

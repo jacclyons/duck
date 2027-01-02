@@ -7,12 +7,13 @@ import { lookOf } from "./art/buildings.js";
 import { bedAt } from "./art/land.js";
 import type { Audio } from "./audio.js";
 import { rayTo, type Feel, type Solid } from "./feel.js";
+import { Flair } from "./flair.js";
 import { Bit, Debris, Look, Particles, Ribbons, rnd } from "./particles.js";
 import { CYAN, Telekinesis } from "./telekinesis.js";
 
 type At = { x: number; y: number; z: number };
 /** What the effects ask the HUD for. */
-export interface Words { bonk(ko: boolean, at: THREE.Vector3): void; feed(by: string, victim: string, ko: boolean): void; reset(by: string): void; mark(ko: boolean): void; flash(): void }
+export interface Words { bonk(ko: boolean, at: THREE.Vector3): void; feed(by: string, victim: string, ko: boolean): void; reset(by: string): void; mark(ko: boolean): void; flash(): void; paid(amount: number, at: THREE.Vector3): void }
 
 /** How far below its middle a duck's dust comes up. */
 const FEET = DUCK_HEIGHT / 2 - 0.1;
@@ -23,8 +24,8 @@ const pick = <T>(l: readonly T[]): T => l[Math.floor(rnd() * l.length)]!;
 
 /** Everything the match's events show and play on this screen. */
 export class Effects {
-    readonly ribbons: Ribbons; readonly tele: Telekinesis;
-    private readonly dust: Particles; private readonly glow: Particles; private readonly drops: Particles; private readonly stars: Particles; private readonly bubbles: Particles; private readonly fire: Particles; readonly debris: Debris;
+    readonly ribbons: Ribbons; readonly tele: Telekinesis; readonly flair: Flair;
+    private readonly dust: Particles; private readonly glow: Particles; private readonly drops: Particles; private readonly stars: Particles; private readonly bubbles: Particles; private readonly fire: Particles; private readonly shapes: Particles; readonly debris: Debris;
     /** Places where something crashed and still burns, and until when. */
     private sites: { at: THREE.Vector3; wide: number; until: number; due: number }[] = []; private now = 0;
     private readonly a = new THREE.Vector3(); private readonly v = new THREE.Vector3();
@@ -32,9 +33,9 @@ export class Effects {
     private heldBefore = false; private stepped = 0;
     /** How much small debris the quality setting allows. */
     budget = 1;
-    constructor(scene: THREE.Object3D, glass: THREE.Material, private readonly feel: Feel, private readonly audio: Audio, private readonly words: Words, private readonly seedOf: (id: number) => number, private readonly nameOf: (id: number) => string, private readonly me: () => Duck | undefined) {
-        this.dust = new Particles(scene, 1400, Look.Dust); this.glow = new Particles(scene, 700, Look.Spark); this.drops = new Particles(scene, 900, Look.Drop); this.stars = new Particles(scene, 700, Look.Star); this.bubbles = new Particles(scene, 500, Look.Bubble); this.fire = new Particles(scene, 1100, Look.Fire);
-        this.debris = new Debris(scene, 620, glass); this.ribbons = new Ribbons(scene); this.tele = new Telekinesis(scene, this.ribbons, this.glow, this.drops);
+    constructor(scene: THREE.Object3D, glass: THREE.Material, private readonly feel: Feel, private readonly audio: Audio, private readonly words: Words, private readonly seedOf: (id: number) => number, private readonly nameOf: (id: number) => string, private readonly me: () => Duck | undefined, private readonly duckOf: (id: number) => Duck | undefined, private readonly earn: (amount: number) => void) {
+        this.dust = new Particles(scene, 1400, Look.Dust); this.glow = new Particles(scene, 700, Look.Spark); this.drops = new Particles(scene, 900, Look.Drop); this.stars = new Particles(scene, 700, Look.Star); this.bubbles = new Particles(scene, 500, Look.Bubble); this.fire = new Particles(scene, 1100, Look.Fire); this.shapes = new Particles(scene, 900, Look.Shape);
+        this.debris = new Debris(scene, 620, glass); this.ribbons = new Ribbons(scene); this.tele = new Telekinesis(scene, this.ribbons, this.glow, this.drops); this.flair = new Flair(this.shapes, this.fire, this.glow, this.ribbons);
         this.listen();
     }
     private near(at: At) { return Math.hypot(at.x - this.eye.x, at.y - this.eye.y, at.z - this.eye.z); }
@@ -118,6 +119,7 @@ export class Effects {
         h.bonk = (by, victim, byName, victimName, ko, at, speed) => {
             const me = this.me(), mine = me?.id === by, hurt = me?.id === victim, spot = new THREE.Vector3(at.x, at.y + 1, at.z), name = victimName || this.nameOf(victim);
             words.bonk(ko, spot); words.feed(byName || this.nameOf(by), name, ko);
+            if (ko) this.flair.burst(this.duckOf(by)?.burst ?? 0, at);
             if (ko && mine) audio.play("knockout"); if (ko && hurt) audio.play("knocked_out");
             if (mine) { words.mark(ko); feel.hit(ko ? 0.45 : 0.2); if (ko) { feel.freeze(90, victim, spot); words.flash(); } }
             if (hurt && ko) { feel.freeze(70, victim, spot); words.flash(); } void speed;
@@ -134,6 +136,7 @@ export class Effects {
             this.roll(at, 6 * k, n(50), 17, 3.6 * k, 2.2); this.sites.push({ at: new THREE.Vector3(at.x, Math.max(at.y, bedAt(at.x, at.z)), at.z), wide: 4.5 * k, until: this.now + 9, due: 0 });
         };
         h.downed = (by, byName, blimp) => { words.feed(byName || this.nameOf(by), blimp ? "the blimp" : "a balloon", true); if (this.me()?.id === by) words.mark(true); };
+        h.paid = (to, amount, at) => { if (this.me()?.id !== to) return; this.earn(amount); audio.play("coins", { volume: Math.min(1.5, 0.6 + amount / 120) }); words.paid(amount, new THREE.Vector3(at.x, at.y - 0.5, at.z)); }; // under the BONK!, which starts a meter above
         h.worldReset = (name) => { this.sites = []; this.debris.clear(); words.reset(name); audio.play("city_reset"); };
     }
 
@@ -147,6 +150,7 @@ export class Effects {
         if (this.stepped > 0.07) {
             this.stepped = 0;
             for (const d of ducks) { const speed = Math.hypot(d.pre.x, d.pre.z); if (d.grounded && d.sprinting && speed > 11 && rnd() < 0.5) this.puff({ x: d.position.x, y: d.position.y - FEET, z: d.position.z }, 1, 0.3, 1, 0.45, 0.5, 0.3, DUST, 0.4); if (d.state === RAGDOLL && speed > 12) this.puff({ x: d.position.x, y: d.position.y, z: d.position.z }, 1, 0.5, 0.6, 0.7, 0.6, 0.3, DUST, 0.5); }
+            for (const d of ducks) if (d.trail) this.flair.trail(d.trail, d.position, d.pre);
             for (const d of ducks) if (d.swimming && d.position.y < WATER_Y - 1) this.bubble({ x: d.position.x, y: d.position.y + 0.3, z: d.position.z }, Math.hypot(d.pre.x, d.pre.y, d.pre.z) > 4 ? 2 : rnd() < 0.2 ? 1 : 0, 0.7, 0.8);
             for (const f of city.falling()) if (f.speed > 3) { this.puff({ x: f.x, y: f.y, z: f.z }, 3, f.wide, 3, 2.6, 1.7, 1); if (rnd() < 0.5) this.bits(Bit.Brick, 2, f, f.wide, { x: 0, y: 0, z: 0 }, 5, 0.4, WHITE); this.glitter(f, f.wide, 3, 1.4); }
         }
@@ -158,7 +162,7 @@ export class Effects {
             const left = Math.min(1, (s.until - t) / 6); s.due += dt * 60 * left * Math.min(1, this.budget + 0.25);
             for (; s.due >= 1; s.due--) { const a = rnd() * 6.283, d = Math.sqrt(rnd()) * s.wide * (0.5 + left * 0.5); spot.set(s.at.x + Math.sin(a) * d, s.at.y + 0.5, s.at.z + Math.cos(a) * d); if (rnd() < 0.78) this.flame(spot, (1 + rnd() * 1.6) * (0.5 + left * 0.6), { x: 0, y: 2, z: 0 }); else this.smoke({ x: spot.x, y: spot.y + 1.5, z: spot.z }, 2.6, { x: 0.8, y: 3, z: 0.3 }); }
         }
-        for (const p of [this.dust, this.glow, this.drops, this.stars, this.bubbles, this.fire]) p.tick(t);
+        this.flair.tick(t); for (const p of [this.dust, this.glow, this.drops, this.stars, this.bubbles, this.fire, this.shapes]) p.tick(t);
         this.debris.tick(dt, t);
     }
 }

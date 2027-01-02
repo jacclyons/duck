@@ -1,23 +1,20 @@
 import * as THREE from "three";
+import type { Booth } from "./booth.js";
+import { type Child, el, note, svg } from "./dom.js";
 import type { Words } from "./effects.js";
 import { listing, type OpenRoom } from "./rooms.js";
 import { save, saved } from "./settings.js";
+import { price, Shop } from "./shop.js";
 import { canInstall } from "./touch.js";
+import { money, wallet } from "./wallet.js";
 
-/** A small element builder. Strings are always inserted as plain text. */
-type Child = Node | string;
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<string, unknown>> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) { if (k === "class") e.className = String(v); else if (k.startsWith("on")) e.addEventListener(k.slice(2), v as EventListener); else if (k in e) (e as unknown as Record<string, unknown>)[k] = v; else e.setAttribute(k, String(v)); }
-    e.append(...kids); return e;
-}
-function svg(inner: string, box = "0 0 120 100"): SVGElement { const d = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" aria-hidden="true">${inner}</svg>`, "image/svg+xml"); return document.importNode(d.documentElement, true) as unknown as SVGElement; }
 const ICONS = {
     join: `<rect x="31" y="8" width="58" height="84" rx="9" fill="#28a8f0"/><rect x="39" y="16" width="42" height="76" rx="4" fill="#dff5ff"/><path d="M39 16l27 10v70l-27-4z" fill="#7dd3fc"/><circle cx="59" cy="58" r="4" fill="#ffbe00"/><path d="M31 92h58" stroke="#1a7fc4" stroke-width="5" stroke-linecap="round"/>`,
     offline: `<ellipse cx="60" cy="80" rx="52" ry="14" fill="#7fe9e4"/><path d="M18 78c8-17 24-24 42-24s34 7 42 24c-22 9-62 9-84 0z" fill="#ffe3a3"/><path d="M58 60c2-16 1-26-4-38" stroke="#b87a3c" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M54 22c-12-13-27-9-32 3 11-3 21-3 32-3zm0 0c-3-16-20-20-30-13 12 2 21 6 30 13zm0 0c8-14 26-14 32-2-11-2-21-1-32 2zm0 0c12-3 24 6 23 19-6-10-13-15-23-19z" fill="#6fcb26"/>`,
     help: `<rect x="40" y="6" width="38" height="36" rx="8" fill="#ffbe00"/><rect x="0" y="50" width="38" height="36" rx="8" fill="#ffbe00" transform="translate(-1)"/><rect x="40" y="50" width="38" height="36" rx="8" fill="#ffbe00"/><rect x="81" y="50" width="38" height="36" rx="8" fill="#ffbe00"/><g fill="#7a4a00" font-family="M PLUS Rounded 1c" font-weight="800" font-size="24" text-anchor="middle"><text x="59" y="33">W</text><text x="18" y="77">A</text><text x="59" y="77">S</text><text x="100" y="77">D</text></g>`,
     thumbs: `<circle cx="42" cy="52" r="34" fill="#dff5ff" stroke="#28a8f0" stroke-width="6"/><circle cx="52" cy="42" r="17" fill="#28a8f0"/><circle cx="99" cy="66" r="17" fill="#ffbe00"/><circle cx="96" cy="25" r="11" fill="#ffbe00"/>`,
     settings: `<path fill="#8fa6b6" d="M52 6h16l3 12 9 4 11-6 11 11-6 11 4 9 12 3v16l-12 3-4 9 6 11-11 11-11-6-9 4-3 12H52l-3-12-9-4-11 6-11-11 6-11-4-9-12-3V50l12-3 4-9-6-11 11-11 11 6 9-4z" transform="translate(8 -2) scale(.87)"/><circle cx="60" cy="48" r="16" fill="#f2f7fa"/>`,
+    shop: `<path d="M18 44h84v44a5 5 0 0 1-5 5H23a5 5 0 0 1-5-5z" fill="#fff3d0"/><rect x="28" y="54" width="36" height="26" rx="4" fill="#7dd3fc"/><path d="M72 93V58a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v35z" fill="#28a8f0"/><circle cx="78" cy="75" r="2.600" fill="#ffbe00"/><path d="M20 8h80l12 30H8z" fill="#ff5f7a"/><path d="M36 8h16l-3 30H25zM68 8h16l11 30H71z" fill="#ffd3da"/><path d="M8 38h17.300a8.700 9 0 0 1-17.300 0zm34.700 0H60a8.700 9 0 0 1-17.300 0zM77.300 38h17.400a8.700 9 0 0 1-17.400 0z" fill="#ff5f7a"/><path d="M25.300 38h17.400a8.700 9 0 0 1-17.400 0zM60 38h17.300a8.700 9 0 0 1-17.300 0zM94.700 38H112a8.700 9 0 0 1-17.300 0z" fill="#ffd3da"/>`,
     back: `<path d="M14 5l-7 7 7 7"/>`,
 };
 
@@ -25,7 +22,10 @@ export type Mode = "menu" | "play" | "pause";
 /** What the menu asks the page to do. Results are a message to show, or nothing. */
 export interface Actions {
     host(): Promise<{ room?: string; why?: string }>; join(code: string, picked: boolean): Promise<string | undefined>; rooms(): Promise<OpenRoom[] | null>; offline(): void; play(): void; leave(): void;
-    rename(): void; settings(): void; click(): void; hover(): void; progress(): number;
+    rename(): void; settings(): void; bought(): void;
+    /** The color of the player's duck, as the number of its place in the room. */
+    seat(): number;
+    click(): void; hover(): void; progress(): number;
     /** Whether a finger plays. */
     touch(): boolean; respawn(everyone: boolean): void;
 }
@@ -46,10 +46,12 @@ export class Ui implements Words {
     mode: Mode = "menu";
     private readonly menu = $<HTMLElement>("#menu"); private readonly hud = $<HTMLElement>("#hud");
     private readonly feedList = $<HTMLElement>("#feed"); private readonly words = $<HTMLElement>("#words"); private readonly flashBox = $<HTMLElement>("#flash"); private readonly hintBox = $<HTMLElement>("#hint"); private readonly chargeBox = $<HTMLElement>("#charge"); private readonly cross = $<HTMLElement>("#crosshair"); private readonly markBox = $<SVGElement>("#mark"); private readonly tagBox = $<HTMLElement>("#tags");
-    private readonly floating: { e: HTMLElement; at: THREE.Vector3; born: number; tilt: number }[] = []; private readonly tags = new Map<number, { e: HTMLElement; text: string }>();
-    private room = ""; private readonly v = new THREE.Vector3(); private hintText = "";
-    duckPicture = "";
-    constructor(private readonly act: Actions) {
+    private readonly floating: { e: HTMLElement; at: THREE.Vector3; born: number; tilt: number; paid?: number; since?: number }[] = []; private readonly tags = new Map<number, { e: HTMLElement; text: string }>();
+    private framed = 0; private room = ""; private readonly v = new THREE.Vector3(); private hintText = "";
+    private readonly shop: Shop; private shown = wallet.dollars; private picture = { of: "", url: "" };
+    constructor(private readonly act: Actions, private readonly booth: Booth) {
+        this.shop = new Shop(booth, () => act.bought()); $("#wallet").prepend(note()); this.count(0);
+        wallet.changed = () => { this.shop.refresh(); $(".tile .money")?.replaceWith(price(wallet.dollars)); };
         this.menu.addEventListener("pointerover", (e) => { if (e.pointerType === "touch") return; const b = (e.target as Element).closest("button"); if (b && !b.contains(e.relatedTarget as Node | null)) act.hover(); });
         this.menu.addEventListener("click", (e) => { if ((e.target as Element).closest("button")) act.click(); });
     }
@@ -57,9 +59,9 @@ export class Ui implements Words {
     // Screens
     private show(...kids: Node[]) { this.menu.hidden = false; this.hud.hidden = true; this.menu.classList.toggle("over", this.mode === "pause"); this.menu.replaceChildren(...kids); this.menu.querySelector<HTMLElement>("[autofocus]")?.focus(); }
     private mark0() { return el("div", { class: "wordmark", role: "img", "aria-label": "DUCK!" }, el("i")); }
-    private card(title: string, back: (() => void) | null, wide: boolean, ...kids: Child[]) {
+    private card(title: string, back: (() => void) | null, wide: boolean | "shop", ...kids: Child[]) {
         const arrow = back ? [el("button", { class: "back", "aria-label": "Back", onclick: back }, svg(ICONS.back, "0 0 24 24"))] : [];
-        return el("section", { class: wide ? "card wide" : "card" }, el("header", {}, ...arrow, el("h1", {}, title)), ...kids);
+        return el("section", { class: wide === "shop" ? "card for-shop" : wide ? "card wide" : "card" }, el("header", {}, ...arrow, el("h1", {}, title)), ...kids);
     }
     private nameField() {
         const input = el("input", { class: "field", id: "name", maxLength: 24, value: saved.name, autocomplete: "off", spellcheck: false });
@@ -70,10 +72,14 @@ export class Ui implements Words {
     home(why = "") {
         this.mode = "menu"; this.tagBox.hidden = true;
         const tile = (text: string, icon: Node, go: () => void, big = false) => el("button", { class: big ? "tile big" : "tile", onclick: go }, icon, el("span", {}, text));
+        const shop = tile("Shop", svg(ICONS.shop), () => this.openShop()); shop.classList.add("tall"); shop.append(price(wallet.dollars));
         this.show(this.mark0(), ...(why ? [el("p", { class: "why", role: "alert" }, why)] : []),
-            el("div", { class: "tiles" }, tile("New Game", el("img", { src: this.duckPicture, alt: "" }), () => this.maps("New Game", "Open a Room", () => void this.newGame(), listing), true), tile("Join", svg(ICONS.join), () => this.joinCard()), tile("Play Offline", svg(ICONS.offline), () => this.maps("Play Offline", "Play", () => this.act.offline())),
+            el("div", { class: "tiles" }, tile("New Game", el("img", { src: this.portrait(), alt: "" }), () => this.maps("New Game", "Open a Room", () => void this.newGame(), listing), true), shop, tile("Join", svg(ICONS.join), () => this.joinCard()), tile("Play Offline", svg(ICONS.offline), () => this.maps("Play Offline", "Play", () => this.act.offline())),
                 tile("How to Play", svg(this.act.touch() ? ICONS.thumbs : ICONS.help), () => this.help()), tile("Settings", svg(ICONS.settings), () => this.settings())), this.nameField(), ...(canInstall() ? [el("p", { class: "tip" }, "For full screen, open the Share menu and add DUCK! to your Home Screen")] : []));
     }
+    /** The player's duck in what it wears, drawn again only after that changed. */
+    private portrait(): string { const of = JSON.stringify(wallet.worn); if (this.picture.of !== of) this.picture = { of, url: this.booth.portrait(wallet.worn) }; return this.picture.url; }
+    private openShop(back = () => this.home()) { const [purse, body] = this.shop.enter(this.mode === "pause" ? this.act.seat() : 0), card = this.card("Shop", back, "shop", body); card.firstElementChild!.append(purse); this.show(...(this.mode === "pause" ? [] : [this.mark0()]), card); }
     /** Picks the map, which the island behind the menu turns into right away. */
     private maps(title: string, go: string, then: () => void, list = false) {
         const one = ([name, about]: readonly [string, string], i: number) => {
@@ -140,7 +146,7 @@ export class Ui implements Words {
     }
     pause() {
         this.mode = "pause"; const back = () => this.pause();
-        this.show(this.card("Paused", null, false, el("div", { class: "stack pause" }, el("button", { class: "btn main", autofocus: true, onclick: () => this.act.play() }, "Resume"), ...(this.room ? [el("button", { class: "btn", onclick: () => this.invite("Invite", back) }, "Invite")] : []), ...(this.act.touch() ? [el("button", { class: "btn", onclick: () => this.act.respawn(false) }, "Respawn"), el("button", { class: "btn", onclick: () => this.act.respawn(true) }, "Rebuild the Island")] : []), el("button", { class: "btn", onclick: () => this.help(back) }, "How to Play"), el("button", { class: "btn", onclick: () => this.settings(back) }, "Settings"), el("button", { class: "btn", onclick: () => this.act.leave() }, "Return to Menu"))));
+        this.show(this.card("Paused", null, false, el("div", { class: "stack pause" }, el("button", { class: "btn main", autofocus: true, onclick: () => this.act.play() }, "Resume"), el("button", { class: "btn", onclick: () => this.openShop(back) }, "Shop"), ...(this.room ? [el("button", { class: "btn", onclick: () => this.invite("Invite", back) }, "Invite")] : []), ...(this.act.touch() ? [el("button", { class: "btn", onclick: () => this.act.respawn(false) }, "Respawn"), el("button", { class: "btn", onclick: () => this.act.respawn(true) }, "Rebuild the Island")] : []), el("button", { class: "btn", onclick: () => this.help(back) }, "How to Play"), el("button", { class: "btn", onclick: () => this.settings(back) }, "Settings"), el("button", { class: "btn", onclick: () => this.act.leave() }, "Return to Menu"))));
     }
     lost(code: string, why: string) {
         this.mode = "menu"; this.tagBox.hidden = true;
@@ -161,15 +167,26 @@ export class Ui implements Words {
     mark(ko: boolean) { const m = this.markBox; m.classList.remove("hit", "ko"); void (m as unknown as HTMLElement).getBoundingClientRect(); m.classList.add("hit"); if (ko) m.classList.add("ko"); }
     flash() { if (saved.calm) return; this.flashBox.animate([{ opacity: 0.5 }, { opacity: 0 }], { duration: 250, easing: "ease-out" }); }
     bonk(ko: boolean, at: THREE.Vector3) { if (this.floating.length > 7) this.floating.shift()!.e.remove(); const e = el("b", { class: ko ? "ko" : "" }, ko ? "OBLITERATED" : "BONK!"); this.words.append(e); this.floating.push({ e, at: at.clone(), born: performance.now(), tilt: (Math.random() - 0.5) * 16 }); }
+    /** Money for this player. What comes in quick succession adds up in one number, because a falling tower pays many times. */
+    paid(amount: number, at: THREE.Vector3) {
+        const now = performance.now(), f = this.floating.find((x) => x.paid && now - x.since! < 700 && x.at.distanceTo(at) < 16);
+        if (f) { f.paid! += amount; f.born = Math.max(f.born, now - 250); f.since = now; f.e.textContent = `+${money(f.paid!)}`; return; }
+        const e = el("b", { class: "paid" }, `+${money(amount)}`); this.words.append(e); this.floating.push({ e, at: at.clone(), born: now, tilt: 0, paid: amount, since: now });
+    }
+    /** Counts the money on the HUD up to what is there. */
+    private count(dt: number) {
+        const to = wallet.dollars, text = $("#wallet b"); if (this.shown === to && text.textContent) return;
+        this.shown = this.shown > to || to - this.shown < 1 ? to : this.shown + Math.max(1, (to - this.shown) * Math.min(1, dt * 7)); if (to - this.shown < 1) this.shown = to; text.textContent = money(Math.round(this.shown));
+    }
     private place(e: HTMLElement, at: THREE.Vector3, camera: THREE.Camera, scale: number, tilt = 0): boolean {
         this.v.copy(at).project(camera); const seen = this.v.z < 1 && Math.abs(this.v.x) < 1.15 && Math.abs(this.v.y) < 1.15; e.style.visibility = seen ? "visible" : "hidden";
         if (seen) e.style.transform = `translate(${((this.v.x + 1) / 2) * innerWidth}px, ${((1 - this.v.y) / 2) * innerHeight}px) translate(-50%, -100%) scale(${scale.toFixed(3)}) rotate(${tilt}deg)`;
         return seen;
     }
     frame(camera: THREE.Camera, names: readonly { id: number; text: string; player: boolean; at: THREE.Vector3; seen: boolean; d: number }[]) {
-        const now = performance.now();
+        const now = performance.now(); this.count(Math.min(0.1, (now - this.framed) / 1000)); this.framed = now;
         for (let i = this.floating.length - 1; i >= 0; i--) {
-            const f = this.floating[i]!, a = (now - f.born) / 900; if (a >= 1) { f.e.remove(); this.floating.splice(i, 1); continue; }
+            const f = this.floating[i]!, a = (now - f.born) / (f.paid ? 1300 : 900); if (a >= 1) { f.e.remove(); this.floating.splice(i, 1); continue; }
             this.v.copy(f.at); const d = this.v.distanceTo(camera.position), pop = a < 0.12 ? 0.4 + (a / 0.12) * 0.85 : 1.25 - Math.min(1, (a - 0.12) / 0.1) * 0.25;
             const at = f.at.clone(); at.y += a * 1.8; this.place(f.e, at, camera, pop * Math.max(0.35, Math.min(1, 16 / (d + 4))), f.tilt); f.e.style.opacity = String(a > 0.6 ? (1 - a) / 0.4 : 1);
         }
@@ -184,14 +201,4 @@ export class Ui implements Words {
         for (const id of left) { this.tags.get(id)!.e.remove(); this.tags.delete(id); }
     }
     stats(text: string | null) { const s = $<HTMLElement>("#stats"); s.hidden = text === null; if (text) s.textContent = text; }
-}
-
-/** A picture of the duck for the big tile. */
-export function portrait(g: THREE.BufferGeometry, size = 520): string {
-    const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(size, size); r.toneMapping = THREE.NeutralToneMapping;
-    const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(24, 1, 0.1, 50), at = g.clone(), col = at.attributes.color!, tint = at.attributes.tint!, yellow = new THREE.Color("#FFC400");
-    for (let i = 0; i < col.count; i++) if (tint.getX(i) > 0.5) col.setXYZ(i, yellow.r, yellow.g, yellow.b);
-    const m = new THREE.Mesh(at, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 })); m.rotation.y = Math.PI - 0.55; s.add(m);
-    const sun = new THREE.DirectionalLight("#fff6dc", 3); sun.position.set(-2.4, 4, 4); const rim = new THREE.DirectionalLight("#9fdcff", 1.6); rim.position.set(4, 1, -2); s.add(sun, rim, new THREE.HemisphereLight("#dff3ff", "#ffe3a0", 2.1));
-    c.position.set(0, 0.35, 6.6); c.lookAt(0, -0.02, 0); r.render(s, c); const url = r.domElement.toDataURL("image/png"); r.dispose(); r.forceContextLoss(); at.dispose(); return url;
 }

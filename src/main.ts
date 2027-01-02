@@ -13,9 +13,12 @@ import { Rules } from "./match/rules.js";
 import { Section } from "./match/section.js";
 import { AIR_JUMP_TICKS, CHARGE_TICKS, DUCK_HEIGHT, HELD, RAGDOLL, RESET_TICKS, WALKING } from "./match/tuning.js";
 import { bedAt, shown } from "./page/art/land.js";
+import { riseOf } from "./page/art/outfits.js";
 import { Audio } from "./page/audio.js";
+import { Booth } from "./page/booth.js";
+import { RAINBOW, SLOTS } from "./page/catalog.js";
 import { CityView } from "./page/city.js";
-import { DuckView, loadDuck } from "./page/ducks.js";
+import { DRAWN, DuckView, loadDuck } from "./page/ducks.js";
 import { Effects } from "./page/effects.js";
 import { Feel, rayTo } from "./page/feel.js";
 import { Fleet } from "./page/fleet.js";
@@ -28,7 +31,8 @@ import { save, saved } from "./page/settings.js";
 import { Stage } from "./page/stage.js";
 import type { Loose } from "./page/telekinesis.js";
 import { installed, TouchControls } from "./page/touch.js";
-import { portrait, Ui } from "./page/ui.js";
+import { Ui } from "./page/ui.js";
+import { wallet } from "./page/wallet.js";
 
 const NAMES = ["Waddles", "Puddles", "Biscuit", "Nugget", "Pickle", "Gravy", "Sir Honks", "Noodle", "Crouton", "Beans", "Mildred", "Gary", "Peaches", "Tater", "Flapjack", "Doris", "Kevin", "Mustard", "Big Tony", "Pudding"];
 const params = new URLSearchParams(location.search), testing = import.meta.env.DEV && params.has("test");
@@ -50,7 +54,7 @@ const [sim, duckShape] = await Promise.all([
 loaded(0.75); await breathe();
 
 const input = new PlayerInput(canvas), audio = new Audio(), feel = new Feel(), touch = new TouchControls(input, () => audio.start());
-const all = (): readonly Duck[] => sim.entities(Duck), mine = () => all().find((d) => d.isOwner && !d.npc);
+const all = (): readonly Duck[] => sim.entities(Duck), mine = () => all().find((d) => d.isOwner && !d.npc), duckOf = (id: number) => all().find((d) => d.id === id);
 const nameOf = (d: Duck): string => (d.npc ? NAMES[d.id % NAMES.length]! : d.tag);
 const city = new CityView(actors, stage.mats), ducks = new DuckView(actors, duckShape, stage.atlas.map, stage.atlas.bump), props = new PropView(actors, duckShape, stage.atlas.map, stage.atlas.bump, stage.wind), life = new Life(scene, stage.mats.facade), fleet = new Fleet(actors), patches = new Patches(scene), DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -60,6 +64,9 @@ let room = "", lastRoom = "", leaving = false, crowd = 0, askedAt = -1000;
 let own = !params.has("join");
 const WHY: Record<string, string> = { full: "That game is full. It holds eight ducks.", "wrong-build": "Your copy of DUCK! is different from your friend's. Reload both pages, then try again.", "timed-out": "The game didn't answer. Check your connection and try again.", failed: "No game has that code. Check it and try again.", ended: "That game has ended.", closed: "That game isn't taking new players." };
 const rename = () => { const d = mine(); if (d && d.tag !== saved.name) d.rename(saved.name); };
+/** Puts on in the match what the player wears in the shop, so that everybody sees it. */
+let dressedAt = 0;
+const dress = (d: Duck, now: number) => { const w = wallet.worn; if (now - dressedAt < 300 || SLOTS.every(([s]) => d[s] === w[s])) return; dressedAt = now; d.wear(w.hat, w.face, w.neck, w.back, w.paint, w.trail, w.burst); };
 /** The map this player picked. */
 let picked = testing ? Number(params.get("map") ?? 0) : -1; // tests pick one without the menu
 const wanted = (): number => (picked < 0 ? saved.map : picked);
@@ -109,11 +116,11 @@ const ui: Ui = new Ui({
     async join(code, picked) { const r = await join(code); if (!r.ok) { audio.play("problem"); if (sim.status.state === "offline") void Session.start(); return whyNot(r.reason, r.message, picked); } room = lastRoom = r.room || code; return undefined; },
     offline() { void settle().then(play); }, play() { void play(); },
     leave() { leaving = true; input.release(); audio.playMusic(false); audio.play("leave"); room = ""; void rooms.drop(); Session.leave(); own = true; void Session.start(); ui.setRoom("", 1); history.replaceState(null, "", location.pathname); ui.home(); setTimeout(() => { leaving = false; }, 500); },
-    rename, settings: apply, click() { audio.start(); audio.play("menu"); }, hover() { audio.play("menu"); }, progress: () => sim.status.joinProgress, rooms: () => rooms.list(), touch: () => input.touch,
+    rename, settings: apply, bought() { audio.play("purchase"); }, seat: () => mine()?.seat ?? 0, click() { audio.start(); audio.play("menu"); }, hover() { audio.play("menu"); }, progress: () => sim.status.joinProgress, rooms: () => rooms.list(), touch: () => input.touch,
     /** A touch screen has no R key. Held for a moment, it rebuilds the island. */
     respawn(everyone) { void play(); setTimeout(() => input.press("KeyR"), 150); setTimeout(() => input.lift("KeyR"), everyone ? 2100 : 260); },
-});
-const effects = new Effects(scene, stage.mats.glass, feel, audio, ui, city.seedOf, (id) => { const d = all().find((x) => x.id === id); return d ? nameOf(d) : ""; }, mine);
+}, new Booth(duckShape, stage.atlas.map, stage.atlas.bump));
+const effects = new Effects(scene, stage.mats.glass, feel, audio, ui, city.seedOf, (id) => { const d = duckOf(id); return d ? nameOf(d) : ""; }, mine, duckOf, (amount) => wallet.earn(amount));
 function apply() { input.sensitivity = saved.sensitivity; feel.baseFov = saved.fov; feel.shakeAmount = saved.shake; audio.volumes(saved.effects, saved.music); if (stage.quality !== saved.quality) stage.setQuality(saved.quality); effects.budget = saved.quality === "low" ? 0.35 : saved.quality === "medium" ? 0.75 : 1; }
 save(); apply();
 Session.onDisconnected(({ reason, message }) => {
@@ -154,6 +161,7 @@ function frame() {
     city.show(sim);
     for (const p of sim.entities(Prop)) if (p.kind === Kind.GiantDuck) city.solids.push({ x: p.position.x, y: p.position.y, z: p.position.z, w: p.size.x * 0.75, h: p.size.y * 0.9, d: p.size.z * 0.75 });
     if (me && playing && me.tag !== saved.name && !testing) rename();
+    if (me) dress(me, now);
     document.body.classList.toggle("touch", input.touch); touch.show(me, ui.mode === "play");
     // A phone that can't keep up gets simpler graphics, once
     if (saved.auto && playing && saved.quality !== "low" && frames.length === 240 && now > paceAt) { paceAt = now + 5000; if (now - playedAt > 6000 && frames.reduce((a, b) => a + b, 0) / 240 > 22) { saved.quality = "low"; save(); apply(); } }
@@ -171,12 +179,13 @@ function frame() {
     fleet.show(sim.entities(Aircraft), sim.travel.last, dt, effects, Math.min(1, effects.budget + 0.25));
     effects.ribbons.begin(t);
     effects.tele.show(list, sizeOf, (d, out) => { const h = d.hold!; out.set(h.position.x, h.position.y, h.position.z); }, (d, out) => { if (d === me && first) { out.set(0.34, -0.42, -0.9).applyQuaternion(camera.quaternion).add(camera.position); } else ducks.headOf(d.id, out); }, loose, camera.position, dt, t);
+    for (const d of list) if (d.trail === RAINBOW) effects.flair.path(d.id, d.position, camera.position);
     effects.ribbons.end();
     effects.tick(dt, t, camera.position, list, city);
     audio.listen(camera); audio.muffle(stage.under, dt);
     if (playing && me) {
         hints(me); ui.setRoom(room || sim.status.room, list.reduce((n, d) => n + (d.npc ? 0 : 1), 0)); audio.charge(input.enabled ? Math.max(me.hold ? me.charge / CHARGE_TICKS : me.jumpCharge / CHARGE_TICKS, 0) || -1 : -1);
-        ui.frame(camera, list.filter((d) => d !== me).map((d) => { spot.set(d.position.x, d.position.y + DUCK_HEIGHT / 2 + 0.4, d.position.z); way.copy(spot).sub(camera.position); const far = way.length(); way.divideScalar(far); return { id: d.id, text: nameOf(d), player: !d.npc, at: spot.clone(), seen: far < (d.npc ? 42 : 150) && rayTo(city.solids, camera.position, way, far) >= far - 0.01, d: far }; }));
+        ui.frame(camera, list.filter((d) => d !== me).map((d) => { spot.set(d.position.x, d.position.y + DUCK_HEIGHT / 2 + 0.4 + riseOf(d.hat) * DRAWN, d.position.z); way.copy(spot).sub(camera.position); const far = way.length(); way.divideScalar(far); return { id: d.id, text: nameOf(d), player: !d.npc, at: spot.clone(), seen: far < (d.npc ? 42 : 150) && rayTo(city.solids, camera.position, way, far) >= far - 0.01, d: far }; }));
     }
     renderer.info.reset();
     if (!free.blind) stage.render();
@@ -187,7 +196,6 @@ if (testing) {
     (await import("./page/test-hooks.js")).installTestHooks(sim, input, times, (map) => { picked = map; });
     Object.assign(window, { Session, free, renderer, stage, ui, frames, feel, effects, clearView: (x: number, y: number, z: number, far: number, high: number) => { const from = new THREE.Vector3(x, y, z); let best = [x + far, high, z], most = 0; for (let a = 0; a < 6.28; a += 0.2) { const to = new THREE.Vector3(x + Math.sin(a) * far, high, z + Math.cos(a) * far), d = to.clone().sub(from), l = d.length(), o = from.clone().addScaledVector(d.normalize(), 13), c = rayTo(city.solids, o, d, l - 13, 1.5); if (c > most) { most = c; best = [to.x, to.y, to.z]; } } return best; } }); input.enabled = true; ui.playing();
 } else {
-    ui.duckPicture = portrait(duckShape);
     const code = params.get("join");
     if (code) { ui.mode = "menu"; void ui.joining(code.toUpperCase()); } else ui.home();
 }

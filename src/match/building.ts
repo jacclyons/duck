@@ -2,12 +2,13 @@ import {
     Events, Match, noPlayer, on, simulate, Simulated, Vec3, View, type f32, type i32, type PlayerID,
 } from "@purrnet/cheetah";
 import { Calc } from "./calc.js";
+import { Duck } from "./duck.js";
 import { ChunkE, SectionE } from "./entities.js";
 import { hooks } from "./hooks.js";
 import { Kind } from "./kinds.js";
 import { Prop } from "./prop.js";
 import {
-    BREAK_SPEED, CELL, COLLAPSE_DELAY, RUBBLE_PER_HIT, STOREY, THROW_MAX, WEAK_STOREY,
+    BREAK_SPEED, CELL, COLLAPSE_DELAY, PAY_CELL, RUBBLE_PER_HIT, STOREY, THROW_MAX, WEAK_STOREY,
 } from "./tuning.js";
 
 
@@ -131,6 +132,7 @@ export class Building extends Simulated {
 
         const id = this.id, style = this.style;
         View(() => hooks.smash(id, at, way, speed, r, style));
+        Duck.pay(by, count * PAY_CELL, at);
         if (this.collapseAt === 0 && this.unsupported().length > 0) {
             this.collapseAt = Match.tick + COLLAPSE_DELAY;
             View(() => hooks.groan(at, style));
@@ -265,6 +267,7 @@ export class Building extends Simulated {
             });
         }
         for (const i of loose) this.broken[i >> 5] = this.broken[i >> 5]! | (1 << (i & 31));
+        Duck.pay(this.blame, loose.length * PAY_CELL, this.position.add(new Vec3(0, (low + tall * 0.5) * STOREY, 0)));
         this.version += 1;
         this.rebuild();
     }

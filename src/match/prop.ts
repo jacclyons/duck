@@ -10,7 +10,7 @@ import { Kind, Kinds } from "./kinds.js";
 import { Land } from "./land.js";
 import { Thing } from "./thing.js";
 import {
-    BREAK_KEEP, BREAK_SPEED, CRACK_SPEED, HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX_SPEED, HOLD_RATE, L_BUILDING, L_PROP, RUBBLE_CAP,
+    BREAK_KEEP, BREAK_SPEED, CRACK_SPEED, HOLD_LOST, HOLD_LOST_TICKS, HOLD_MAX_SPEED, HOLD_RATE, L_BUILDING, L_PROP, PAY_ROOT, RUBBLE_CAP,
     SWEEP_SPEED, WATER_Y,
 } from "./tuning.js";
 
@@ -155,6 +155,7 @@ export class Prop extends Thing {
         if (this.rooted) {
             if (!this.unheld()) return;
             this.rooted = false;
+            if (this.pushed) Duck.pay(this.culprit(), PAY_ROOT, body.position);
             body.type = "dynamic";
             body.asleep = false;
         }

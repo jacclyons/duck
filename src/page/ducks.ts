@@ -6,10 +6,11 @@ import { DUCK_HEIGHT, HELD, RAGDOLL, WALKING, WATER_Y } from "../match/tuning.js
 import { MapId } from "../match/land.js";
 import { POND } from "./art/ground.js";
 import { shown } from "./art/land.js";
-import { Crowd, NECK, vinyl } from "./art/vinyl.js";
+import { Crowd, NECK, paintTime, vinyl } from "./art/vinyl.js";
+import { type Going, Outfits, paintOf } from "./outfits.js";
 
 export const COLORS = ["#FFC400", "#4FC0FB", "#96E021", "#FB5F7B", "#B679FF", "#FF8A1F", "#22D3B6", "#FF7AC8"];
-const PALETTE = COLORS.map((c) => new THREE.Color(c));
+export const PALETTE = COLORS.map((c) => new THREE.Color(c));
 
 /** The model is 2.4 m tall, and everything that moves it here counts in its meters. This turns them into the match's. */
 export const DRAWN = DUCK_HEIGHT / 2.4;
@@ -55,6 +56,7 @@ class Rig {
 export class DuckView {
     private readonly crowd: Crowd;
     private readonly shadowOnly: Crowd;
+    private readonly outfits: Outfits; private readonly go: Going = { forward: 0, side: 0, up: 0, grounded: true };
     readonly rigs = new Map<number, Rig>();
     private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly q2 = new THREE.Quaternion(); private readonly e = new THREE.Euler();
     private readonly v = new THREE.Vector3(); private readonly s = new THREE.Vector3(); private readonly hq = new THREE.Quaternion();
@@ -62,11 +64,12 @@ export class DuckView {
         const mat = vinyl(map, bump, true);
         this.crowd = new Crowd(geometry, mat, 48, true);
         this.shadowOnly = new Crowd(geometry, { material: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), depth: mat.depth }, 1, true);
-        scene.add(this.crowd.mesh, this.shadowOnly.mesh);
+        scene.add(this.crowd.mesh, this.shadowOnly.mesh); this.outfits = new Outfits(scene);
     }
 
     /** glowing is the id of the duck that E would grab, and hidden is the one whose eyes we look through. */
     show(ducks: readonly Duck[], dt: number, time: number, tick: number, glowing: number, hidden: number, hold: (id: number, m: THREE.Matrix4) => void) {
+        paintTime.value = time;
         for (const d of ducks) {
             let r = this.rigs.get(d.id);
             if (!r) this.rigs.set(d.id, (r = new Rig()));
@@ -132,10 +135,13 @@ export class DuckView {
             this.m.compose(r.at, r.rot, this.s.set(sx, sy, sx).multiplyScalar(DRAWN));
             hold(d.id, this.m);
             this.hq.setFromEuler(this.e.set(r.headPitch, r.headYaw, r.headYaw * 0.15, "YXZ"));
-            const color = PALETTE[d.seat % 8]!, glow = d.id === glowing ? 1 : d.holder ? 0.75 : 0;
-            (d.id === hidden ? this.shadowOnly : this.crowd).add(this.m, color, glow, this.hq);
+            const paint = paintOf(d.paint), color = paint?.color ?? PALETTE[d.seat % 8]!, glow = d.id === glowing ? 1 : d.holder ? 0.75 : 0;
+            (d.id === hidden ? this.shadowOnly : this.crowd).add(this.m, color, glow, this.hq, paint?.pattern);
+            if (!(d.hat || d.face || d.neck || d.back)) continue;
+            const sin = Math.sin(r.turn), cos = Math.cos(r.turn), go = this.go; go.forward = -r.vel.x * sin - r.vel.z * cos; go.side = r.vel.x * cos - r.vel.z * sin; go.up = r.vel.y; go.grounded = d.grounded || d.swimming;
+            this.outfits.show(d.id, d, this.m, this.hq, go, dt, time, d.id === hidden);
         }
-        this.crowd.finish(); this.shadowOnly.finish();
+        this.outfits.finish(); this.crowd.finish(); this.shadowOnly.finish();
     }
     /** Where a duck's head is drawn, for the light ribbon and the name tag. */
     headOf(id: number, out: THREE.Vector3): boolean { const r = this.rigs.get(id); if (!r) return false; out.set(0, (NECK + 0.5) * DRAWN, 0).applyQuaternion(r.rot).add(r.at); return true; }
